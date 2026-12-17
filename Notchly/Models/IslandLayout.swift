@@ -22,7 +22,7 @@ struct IslandLayout {
     let spacing: CGFloat = 10
 
     /// Height of the Spotify playlist strip in the expanded music island.
-    static let musicPlaylistRowHeight: CGFloat = 52
+    static let musicPlaylistRowHeight: CGFloat = 58
     /// Height of the full Spotify playlist list in the expanded music island.
     static let musicPlaylistPanelHeight: CGFloat = 190
     /// Matches the vertical spacing between sections of the expanded music island.

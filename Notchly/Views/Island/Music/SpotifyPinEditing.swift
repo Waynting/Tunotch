@@ -30,6 +30,7 @@ struct SpotifyPinStrip: View {
 
     @State private var draggedID: String?
     @State private var dragOffset: CGFloat = 0
+    @StateObject private var scroll = HorizontalScrollModel()
 
     private static let spacing: CGFloat = 5
     private static let stride = SpotifyPlaylistTile.width + spacing
@@ -45,6 +46,12 @@ struct SpotifyPinStrip: View {
                 }
             }
             .padding(.horizontal, 1)
+            .background(ScrollViewFinder(model: scroll))
+        }
+        .overlay(alignment: .bottom) {
+            // Partly in the island's bottom margin, so the island grows little.
+            HorizontalScrollBar(model: scroll)
+                .offset(y: HorizontalScrollBar.height + 1)
         }
     }
 

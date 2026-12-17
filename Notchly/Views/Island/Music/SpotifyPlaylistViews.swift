@@ -109,7 +109,7 @@ struct SpotifyPlaylistRow: View {
                 onSelect: onSelect
             )
         }
-        .frame(height: IslandLayout.musicPlaylistRowHeight)
+        .frame(height: IslandLayout.musicPlaylistRowHeight, alignment: .top)
     }
 }
 

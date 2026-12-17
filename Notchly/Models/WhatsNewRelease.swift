@@ -8,7 +8,7 @@
 import Foundation
 
 struct WhatsNewRelease {
-    static let version = "1.0.5"
+    static let version = "1.1.0"
 
     struct Feature: Identifiable {
         let id: String
@@ -26,7 +26,7 @@ struct WhatsNewRelease {
                 Feature(
                     id: "edit-pins",
                     title: "Arrange pins in the notch",
-                    description: "Drag a cover sideways to move it, or right-click one to remove pins. No trip to Settings needed."
+                    description: "Drag a cover sideways to move it, or right-click one to remove pins. A scroll bar below shows when there are more."
                 ),
                 Feature(
                     id: "token-file",
