@@ -34,9 +34,9 @@ Talk to me in the language I use. Do every step you can yourself, and tell me ex
    - Quit Tunotch and wait until it has closed.
    - Run this with my Client ID: defaults write io.github.waynting.Tunotch spotifyClientID -string "CLIENT_ID"
    - Open Tunotch again.
-   - Ask me to click the Tunotch icon in the menu bar, choose Settings > Now Playing, scroll to Connect Spotify, click Connect Spotify and approve it in the browser. macOS may ask for keychain access.
-   - When I say it is done, this command succeeds if the sign-in was saved: security find-generic-password -s io.github.waynting.Tunotch.spotify
-     Do not add -w or -g, because they reveal the token.
+   - Ask me to click the Tunotch icon in the menu bar, choose Settings > Now Playing, scroll to Connect Spotify, click Connect Spotify and approve it in the browser.
+   - When I say it is done, this command succeeds if the sign-in was saved: test -s "$HOME/Library/Application Support/Tunotch/spotify-refresh-token"
+     Do not print or copy that file, because it holds the token.
    - If the browser says the redirect URI is invalid, compare it with the one above, character by character.
 
 6. Finish by telling me how to use it:

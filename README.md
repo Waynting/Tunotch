@@ -130,7 +130,7 @@ Why your own? Spotify limits a personal app to its owner plus five users added b
 
 - Without an account, the island does not highlight what is playing and cannot tell you when Spotify fails to play a link.
 - Smart Shuffle can only be switched on in Spotify itself.
-- The sign-in token stays in your keychain. The Spotify features talk only to Spotify, and the app adds no analytics.
+- The sign-in token is a file on your Mac that only your user account can read (`~/Library/Application Support/Tunotch/spotify-refresh-token`). It is not encrypted, so other programs you run could read it. It never includes your Spotify password, and you can revoke it at [spotify.com/account/apps](https://www.spotify.com/account/apps/). The Spotify features talk only to Spotify, and the app adds no analytics.
 - From 1.0.2, Tunotch checks GitHub for a new version once a day and can install it for you. To check yourself, choose **Check for Updates...** in the menu bar. Versions 1.0.1 and older have to be updated once by downloading the app again.
 
 ## Credits
