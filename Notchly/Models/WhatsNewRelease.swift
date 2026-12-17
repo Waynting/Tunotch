@@ -8,7 +8,7 @@
 import Foundation
 
 struct WhatsNewRelease {
-    static let version = "1.0.0"
+    static let version = "1.0.1"
 
     struct Feature: Identifiable {
         let id: String
@@ -25,8 +25,8 @@ struct WhatsNewRelease {
             features: [
                 Feature(
                     id: "pin-links",
-                    title: "Your playlists in the notch",
-                    description: "Paste a Spotify share link in Settings to pin a playlist or album, then click it to play."
+                    title: "Drag playlists onto the notch",
+                    description: "Drag a playlist or album from Spotify onto the notch to pin it, then click it to play."
                 ),
                 Feature(
                     id: "add-button",

@@ -281,7 +281,7 @@ struct SpotifySettingsView: View {
             return "Nothing pinned yet. Until you pin something, the island shows " +
                 "the first few playlists from your library."
         }
-        return "Nothing pinned yet. Drag a playlist or album here from Spotify, or copy its link with Share and come back."
+        return "Nothing pinned yet. Drag a playlist or album from Spotify onto the notch, or copy its link with Share and come back."
     }
 
     private var pinnedCaption: String {

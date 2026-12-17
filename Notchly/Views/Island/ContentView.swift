@@ -123,6 +123,13 @@ struct ContentView: View {
                                 .allowsHitTesting(false)
                         }
                     }
+                    // Fork: playlists can be dragged onto the notch to pin them.
+                    .modifier(IslandPinDropModifier(
+                        spotifyManager: spotifyManager,
+                        islandSize: layout.islandSize,
+                        closedHeight: closedHeight,
+                        width: configuredBaseIslandWidth
+                    ))
                     .zIndex(10)
                     .scaleEffect(hoverScale, anchor: .top)
                     .onHover { hovering in

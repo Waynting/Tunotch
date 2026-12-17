@@ -40,7 +40,7 @@ Talk to me in the language I use. Do every step you can yourself, and tell me ex
    - If the browser says the redirect URI is invalid, compare it with the one above, character by character.
 
 6. Finish by telling me how to use it:
-   - To pin a playlist or album, choose Share in Spotify, copy its link and paste it in Settings > Now Playing.
+   - To pin a playlist or album, drag it from Spotify onto the notch and drop it when the notch opens up. Pasting its share link in Settings > Now Playing also works.
    - Play something in Spotify and expand the notch to see the controls. The first time I play a pinned item without a connected account, macOS asks for Automation permission, which I should allow.
    - If I connected Spotify: a checkmark next to the title means the song is already in the playlist that is playing, and a filled plus means one click adds it.
    Then summarize what you installed and changed.

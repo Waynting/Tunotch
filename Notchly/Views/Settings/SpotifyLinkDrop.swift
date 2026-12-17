@@ -3,7 +3,7 @@
 //  Notchly
 //
 //  Fork feature: lets playlists and albums be dragged from Spotify onto the
-//  pinned card in Settings.
+//  pinned card in Settings. The notch itself takes them too; see IslandPinDrop.
 //
 
 import SwiftUI
@@ -38,16 +38,23 @@ private struct SpotifyLinkDropModifier: ViewModifier {
             .onDrop(of: [.url, .plainText], isTargeted: $isTargeted) { providers in
                 guard isEnabled else { return false }
                 Task {
-                    var links: [SpotifyLink] = []
-                    for provider in providers {
-                        for link in await Self.links(from: provider) where !links.contains(link) {
-                            links.append(link)
-                        }
-                    }
-                    action(links)
+                    action(await providers.spotifyLinks())
                 }
                 return true
             }
+    }
+}
+
+extension [NSItemProvider] {
+    /// The distinct playlists and albums among the dropped items.
+    func spotifyLinks() async -> [SpotifyLink] {
+        var links: [SpotifyLink] = []
+        for provider in self {
+            for link in await Self.links(from: provider) where !links.contains(link) {
+                links.append(link)
+            }
+        }
+        return links
     }
 
     /// Text comes first because it can hold several links, while a URL holds

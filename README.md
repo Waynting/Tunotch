@@ -34,7 +34,7 @@ Switch Spotify playlists and add the playing song to one, right from the notch.
 
 Tunotch is a modified version of the open source app [Notchly](https://github.com/Notchly/Notchly), and keeps its battery, Focus, lock screen and AI agent features.
 
-- **No Client ID needed:** paste a share link to pin a playlist or album, then click to play it.
+- **No Client ID needed:** drag a playlist or album from Spotify onto the notch to pin it, then click to play it.
 - **With your own Client ID:** add the playing song to a playlist and see whether it is already there.
 
 ### 中文簡介
@@ -43,7 +43,7 @@ Tunotch is a modified version of the open source app [Notchly](https://github.co
 
 Tunotch 改自開源專案 [Notchly](https://github.com/Notchly/Notchly)，保留了它的電池、專注模式、鎖定畫面和 AI 提醒功能。
 
-- **不需要 Client ID：** 貼上分享連結就能釘選歌單或專輯，點一下就播放。
+- **不需要 Client ID：** 把歌單或專輯從 Spotify 拖到瀏海上就能釘選，點一下就播放。
 - **填入自己的 Client ID：** 可以把正在播的歌加入歌單，也看得出它是否已經在歌單裡。
 
 #### 丟給你的 AI
@@ -90,9 +90,10 @@ macOS may ask for permissions again after each rebuild. To avoid that, pick your
 
 No Client ID needed.
 
-1. In Tunotch, open **Settings → Now Playing → Spotify in the Island**.
-2. Drag a public playlist or album there from Spotify. Or copy its link with **Share**, return to the settings page and choose **Pin** next to it.
-3. While Spotify is the active player, expand the island and click a cover to play it. macOS asks for Automation permission the first time.
+1. Drag a public playlist or album from Spotify onto the notch, and drop it when the notch opens up.
+2. While Spotify is the active player, expand the island and click a cover to play it. macOS asks for Automation permission the first time.
+
+To reorder or remove pins, or to paste a share link instead, open **Settings → Now Playing → Spotify in the Island**.
 
 ## Connect your account (optional)
 
