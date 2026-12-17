@@ -5,7 +5,7 @@
 <h1 align="center">Tunotch</h1>
 
 <p align="center">
-  Your playlists in the MacBook notch. Based on <a href="https://github.com/Notchly/Notchly">Notchly</a>.
+  Your Spotify playlists in the MacBook notch.
 </p>
 
 <p align="center">
@@ -14,7 +14,23 @@
   <a href="https://github.com/Waynting/Tunotch/releases">Releases</a>
 </p>
 
-**中文簡介：** 在 MacBook 瀏海直接切換 Spotify 歌單、把正在播的歌加入歌單。改自開源專案 [Notchly](https://github.com/Notchly/Notchly)。貼上分享連結就能釘選、切換歌單和專輯，不需要 Client ID；想把正在播的歌加入歌單，再填自己的 Client ID。下載 DMG 就能安裝，第一次開啟要到「系統設定 → 隱私權與安全性」按「強制打開」。
+Switch Spotify playlists and add the playing song to one, right from the notch.
+
+Tunotch is a modified version of the open source app [Notchly](https://github.com/Notchly/Notchly), and keeps its battery, Focus, lock screen and AI agent features.
+
+- **No Client ID needed:** paste a share link to pin a playlist or album, then click to play it.
+- **With your own Client ID:** add the playing song to a playlist and see whether it is already there.
+
+### 中文簡介
+
+在 MacBook 瀏海直接切換 Spotify 歌單，並把正在播的歌加入歌單。
+
+Tunotch 改自開源專案 [Notchly](https://github.com/Notchly/Notchly)，保留了它的電池、專注模式、鎖定畫面和 AI 提醒功能。
+
+- **不需要 Client ID：** 貼上分享連結就能釘選歌單或專輯，點一下就播放。
+- **填入自己的 Client ID：** 可以把正在播的歌加入歌單，也看得出它是否已經在歌單裡。
+
+安裝方式：下載 DMG，把 Tunotch 拖進「應用程式」。第一次開啟時，到「系統設定 → 隱私權與安全性」按「強制打開」。
 
 ## Install
 
