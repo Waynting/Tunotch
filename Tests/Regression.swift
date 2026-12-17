@@ -7,6 +7,7 @@ struct Regression {
         testArtworkBackdropCoverage()
         try testWallpaperSnapshots()
         testLockScreenTransitions()
+        try testSpotifyLinks()
         let music = "com.apple.Music"
         let safari = "com.apple.Safari"
         let open = PlaybackCommand.open

@@ -5,8 +5,9 @@
 //  Fork feature: connect a Spotify Web API app and choose the playlists and
 //  albums that appear in the island.
 //
-//  The page is laid out in three cards that read top to bottom: the account,
-//  what is pinned, and the library to pin from. Nothing here scrolls on its
+//  Pinning by link needs no account, so until one is connected the pinned card
+//  comes first and the account is presented as optional. Once connected, the
+//  order is the account, what is pinned, and the library to pin from. Nothing here scrolls on its
 //  own; the surrounding settings page does the scrolling.
 //
 
@@ -26,17 +27,20 @@ struct SpotifySettingsView: View {
     @State private var showsEntireLibrary = false
     @State private var showsConnectionDetails = false
     @State private var didCopyRedirectURI = false
+    @State private var linkText = ""
 
     /// How many library rows are shown before "Show all".
     private let collapsedLibraryCount = 8
 
     var body: some View {
         VStack(alignment: .leading, spacing: 22) {
-            accountSection
-
             if spotifyManager.isConnected {
+                accountSection
                 pinnedSection
                 librarySection
+            } else {
+                pinnedSection
+                accountSection
             }
         }
         .frame(maxWidth: .infinity, alignment: .topLeading)
@@ -46,7 +50,7 @@ struct SpotifySettingsView: View {
 
     private var accountSection: some View {
         VStack(alignment: .leading, spacing: 10) {
-            sectionTitle("Spotify")
+            sectionTitle(spotifyManager.isConnected ? "Spotify" : "Connect Spotify (Optional)")
 
             SettingsCard {
                 VStack(spacing: 0) {
@@ -67,8 +71,8 @@ struct SpotifySettingsView: View {
 
             if !spotifyManager.isConnected {
                 caption(
-                    "Spotify Premium is required. Once connected, the island can add the playing track " +
-                    "to a playlist and switch between your pinned playlists and albums."
+                    "Connecting lets the island add the playing track to a playlist, show whether it is already " +
+                    "there, list your whole library and show Smart Shuffle. Spotify Premium is required."
                 )
             }
         }
@@ -208,7 +212,7 @@ struct SpotifySettingsView: View {
 
     private var pinnedSection: some View {
         VStack(alignment: .leading, spacing: 10) {
-            sectionTitle("In the Island")
+            sectionTitle(spotifyManager.isConnected ? "In the Island" : "Spotify in the Island")
 
             SettingsCard {
                 VStack(spacing: 0) {
@@ -218,10 +222,7 @@ struct SpotifySettingsView: View {
                     }
 
                     if spotifyManager.pinnedItems.isEmpty {
-                        Text(
-                            "Nothing pinned yet. Until you pin something, the island shows " +
-                            "the first few playlists from your library."
-                        )
+                        Text(emptyPinnedText)
                             .font(.system(size: 12))
                             .foregroundStyle(.secondary)
                             .frame(maxWidth: .infinity, alignment: .leading)
@@ -235,10 +236,66 @@ struct SpotifySettingsView: View {
                             pinnedRow(item, index: index)
                         }
                     }
+
+                    SettingsDivider()
+                    pinLinkRow
                 }
             }
 
-            caption("These appear under the playback controls, left to right in this order.")
+            if let error = spotifyManager.pinLinkError {
+                Text(error)
+                    .font(.system(size: 12))
+                    .foregroundStyle(.red.opacity(0.9))
+                    .padding(.horizontal, 4)
+            }
+
+            caption(pinnedCaption)
+        }
+    }
+
+    private var emptyPinnedText: String {
+        if spotifyManager.isConnected {
+            return "Nothing pinned yet. Until you pin something, the island shows " +
+                "the first few playlists from your library."
+        }
+        return "Nothing pinned yet. In Spotify, choose Share and copy the link of a playlist or album, then paste it below."
+    }
+
+    private var pinnedCaption: String {
+        let order = "These appear under the playback controls, left to right in this order."
+        guard !spotifyManager.isConnected else { return order }
+        return order + " macOS asks for Automation permission the first time you start one."
+    }
+
+    private var pinLinkRow: some View {
+        HStack(spacing: 10) {
+            TextField("Paste a Spotify playlist or album link", text: $linkText)
+                .textFieldStyle(.roundedBorder)
+                .onSubmit(pinLink)
+                .onChange(of: linkText) { _, _ in
+                    spotifyManager.clearPinLinkError()
+                }
+
+            if spotifyManager.isPinningLink {
+                ProgressView()
+                    .controlSize(.small)
+            }
+
+            Button("Pin Link", action: pinLink)
+                .disabled(
+                    spotifyManager.isPinningLink ||
+                        linkText.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty
+                )
+        }
+        .padding(.horizontal, 14)
+        .padding(.vertical, 10)
+    }
+
+    private func pinLink() {
+        Task {
+            if await spotifyManager.pinLink(linkText) {
+                linkText = ""
+            }
         }
     }
 

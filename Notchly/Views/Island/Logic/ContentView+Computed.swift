@@ -35,9 +35,9 @@ extension ContentView {
     }
 
     /// Fork feature: playlist controls are offered while Spotify is the player.
+    /// Pinned items work without a connected account.
     var showsSpotifyPlaylistSection: Bool {
-        spotifyManager.isConnected &&
-            musicManager.currentSource == .spotify &&
+        musicManager.currentSource == .spotify &&
             spotifyManager.hasQuickItems
     }
 

@@ -7,10 +7,13 @@
 
 import SwiftUI
 
-/// "Add to playlist" control, next to the track title.
+/// "Add to playlist" control, next to the track title. A checkmark means the
+/// track is already in the playlist it is playing from; a filled plus means it
+/// is not and one click adds it; an outlined plus opens the playlist picker.
 struct SpotifyAddToPlaylistButton: View {
     let state: SpotifyTrackAddState
     let isChoosing: Bool
+    let accentColor: Color
     let action: () -> Void
 
     var body: some View {
@@ -20,9 +23,15 @@ struct SpotifyAddToPlaylistButton: View {
                 case .adding:
                     ProgressView()
                         .controlSize(.small)
-                case .canAddToContext, .needsPlaylistChoice, .hidden:
-                    Image(systemName: isChoosing ? "plus.circle.fill" : "plus.circle")
-                        .foregroundStyle(.white.opacity(0.86))
+                case .inPlaylist:
+                    Image(systemName: "checkmark.circle.fill")
+                        .foregroundStyle(accentColor)
+                case .canAddToContext:
+                    Image(systemName: "plus.circle.fill")
+                        .foregroundStyle(.white)
+                case .needsPlaylistChoice, .hidden:
+                    Image(systemName: "plus.circle")
+                        .foregroundStyle(.white.opacity(isChoosing ? 1.0 : 0.7))
                 }
             }
             .font(.system(size: 18, weight: .semibold))
@@ -31,6 +40,21 @@ struct SpotifyAddToPlaylistButton: View {
         .buttonStyle(IslandControlButtonStyle())
         .allowsHitTesting(state.isActionable)
         .animation(.easeInOut(duration: 0.18), value: state)
+        .help(label)
+        .accessibilityLabel(label)
+    }
+
+    private var label: String {
+        switch state {
+        case .inPlaylist:
+            return "Already in this playlist. Click to add it to another one."
+        case .canAddToContext:
+            return "Not in this playlist yet. Click to add it."
+        case .adding:
+            return "Adding…"
+        case .needsPlaylistChoice, .hidden:
+            return "Add to a playlist"
+        }
     }
 }
 

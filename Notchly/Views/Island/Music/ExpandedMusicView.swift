@@ -138,6 +138,7 @@ struct ExpandedMusicView: View {
                     SpotifyAddToPlaylistButton(
                         state: playlistAddState,
                         isChoosing: playlistPanel == .addTrack,
+                        accentColor: waveformColor,
                         action: onAddToPlaylist
                     )
                     .transition(.opacity.combined(with: .scale(scale: 0.8)))

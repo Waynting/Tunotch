@@ -7,6 +7,9 @@
 //    Smart Shuffle mixes in are not in the playlist yet).
 //  - Start one of the pinned playlists or albums.
 //
+//  Pinning by link and starting pinned items also work without an account; see
+//  SpotifyLink and SpotifyLocalPlayback.
+//
 //  Playback transport (play/pause/skip) still goes through MusicManager; the
 //  Web API is only called when the track changes or the user taps a control.
 //
@@ -102,6 +105,8 @@ final class SpotifyWebAPIManager: ObservableObject {
     /// Whether Spotify reports Smart Shuffle as on. Read-only: the Web API can
     /// report this mode but has no way to switch it on.
     @Published private(set) var isSmartShuffleOn = false
+    @Published private(set) var isPinningLink = false
+    @Published private(set) var pinLinkError: String?
     /// Short confirmation or failure text shown in place of the artist name.
     @Published private(set) var feedback: String?
 
@@ -126,6 +131,7 @@ final class SpotifyWebAPIManager: ObservableObject {
     private var playlistTrackCache: [String: PlaylistTrackCache] = [:]
     private var trackFetchTasks: [String: Task<Set<String>, Error>] = [:]
     private var playlistsLoadedAt = Date.distantPast
+    private var pinsRefreshedAt = Date.distantPast
 
     private let playlistsRefreshInterval: TimeInterval = 6 * 60 * 60
     private let maximumCachedPlaylists = 6
@@ -199,6 +205,58 @@ final class SpotifyWebAPIManager: ObservableObject {
             pinnedItems.remove(at: index)
         } else {
             pinnedItems.append(item)
+        }
+    }
+
+    /// Pins the playlist or album behind a share link. Works without an account.
+    /// Returns whether the item is now pinned.
+    func pinLink(_ text: String) async -> Bool {
+        guard !isPinningLink else { return false }
+        guard let link = SpotifyLink(text) else {
+            pinLinkError = SpotifyLinkError.unsupportedLink.userMessage
+            return false
+        }
+
+        isPinningLink = true
+        pinLinkError = nil
+        defer { isPinningLink = false }
+
+        do {
+            let item = try await SpotifyLinkLookup.item(for: link)
+            if !isPinned(item) {
+                pinnedItems.append(item)
+            }
+            return true
+        } catch {
+            pinLinkError = (error as? SpotifyLinkError ?? .unavailable).userMessage
+            return false
+        }
+    }
+
+    func clearPinLinkError() {
+        pinLinkError = nil
+    }
+
+    /// Without an account there is no library to refresh pinned items from, so
+    /// names and covers are looked up from their public links instead.
+    private func refreshPinnedItemsFromLinks() {
+        guard !isConnected, !pinnedItems.isEmpty,
+              Date().timeIntervalSince(pinsRefreshedAt) > playlistsRefreshInterval else { return }
+        pinsRefreshedAt = Date()
+
+        let items = pinnedItems
+        Task { [weak self] in
+            for item in items {
+                guard let fresh = try? await SpotifyLinkLookup.item(for: SpotifyLink(item: item)) else { continue }
+                guard let self, let index = self.pinnedItems.firstIndex(where: { $0.id == item.id }) else { continue }
+
+                var updated = self.pinnedItems[index]
+                updated.name = fresh.name
+                updated.imageURL = fresh.imageURL ?? updated.imageURL
+                if updated != self.pinnedItems[index] {
+                    self.pinnedItems[index] = updated
+                }
+            }
         }
     }
 
@@ -509,9 +567,13 @@ final class SpotifyWebAPIManager: ObservableObject {
         return loaded
     }
 
-    /// Starts a playlist or album on the active Spotify device.
+    /// Starts a playlist or album: on the active Spotify device when an account
+    /// is connected, otherwise in the Spotify app on this Mac.
     func play(_ item: SpotifyQuickItem) {
-        guard isConnected else { return }
+        guard isConnected else {
+            playLocally(item)
+            return
+        }
 
         let previousActiveItemID = activeItemID
         let previousActivePlaylistID = activePlaylistID
@@ -532,6 +594,22 @@ final class SpotifyWebAPIManager: ObservableObject {
                 self.activePlaylistID = previousActivePlaylistID
                 self.record(error)
                 self.showFeedback(Self.message(for: error))
+            }
+        }
+    }
+
+    /// `activeItemID` stays unset here: without the Web API there is no way to
+    /// tell when Spotify moves on to another playlist.
+    private func playLocally(_ item: SpotifyQuickItem) {
+        playTask?.cancel()
+        playTask = Task { [weak self] in
+            do {
+                try await SpotifyLocalPlayback.play(uri: item.uri)
+                guard !Task.isCancelled else { return }
+                self?.showFeedback("Playing \(item.name)")
+            } catch {
+                guard !Task.isCancelled else { return }
+                self?.showFeedback(SpotifyLocalPlayback.message(for: error))
             }
         }
     }
@@ -593,6 +671,8 @@ final class SpotifyWebAPIManager: ObservableObject {
                 activePlaylistID = nil
                 activeItemID = nil
                 nowPlayingAlbum = nil
+            } else {
+                refreshPinnedItemsFromLinks()
             }
             return
         }
@@ -683,8 +763,8 @@ final class SpotifyWebAPIManager: ObservableObject {
             }
 
             if isInPlaylist {
-                // Already there: the button offers the other playlists instead.
-                trackAddState = .needsPlaylistChoice
+                // Already there: the button says so and offers the other playlists.
+                trackAddState = .inPlaylist
             } else {
                 // Typically a track Smart Shuffle mixed in.
                 addTarget = AddTarget(
@@ -774,7 +854,7 @@ final class SpotifyWebAPIManager: ObservableObject {
                 // The track is now in the playlist it is playing from, so the
                 // one-click add no longer applies.
                 addTarget = nil
-                trackAddState = .needsPlaylistChoice
+                trackAddState = .inPlaylist
             } else {
                 trackAddState = stateOnFailure
             }

@@ -15,14 +15,17 @@ nonisolated enum SpotifyTrackAddState: Equatable {
     /// Playing from a playlist the user can edit, and the track is not in it:
     /// one click adds it there.
     case canAddToContext
-    /// Anything else (not playing from an editable playlist, or the track is
-    /// already in it): the user picks where to add it.
+    /// Playing from a playlist the user can edit, and the track is already in
+    /// it. The user can still pick another playlist.
+    case inPlaylist
+    /// Anything else (not playing from an editable playlist, or its tracks
+    /// could not be read): the user picks where to add it.
     case needsPlaylistChoice
     /// A request to add the track is in flight.
     case adding
 
     var isActionable: Bool {
-        self == .canAddToContext || self == .needsPlaylistChoice
+        self == .canAddToContext || self == .inPlaylist || self == .needsPlaylistChoice
     }
 }
 
@@ -107,6 +110,14 @@ nonisolated struct SpotifyQuickItem: Codable, Identifiable, Hashable {
 
     static func identifier(kind: Kind, spotifyID: String) -> String {
         kind.rawValue + ":" + spotifyID
+    }
+
+    init(kind: Kind, spotifyID: String, name: String, subtitle: String? = nil, imageURL: String? = nil) {
+        self.kind = kind
+        self.spotifyID = spotifyID
+        self.name = name
+        self.subtitle = subtitle
+        self.imageURL = imageURL
     }
 
     init(playlist: SpotifyPlaylist) {

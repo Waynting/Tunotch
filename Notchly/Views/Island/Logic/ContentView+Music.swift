@@ -487,7 +487,7 @@ extension ContentView {
         switch spotifyTrackAddState {
         case .canAddToContext:
             spotifyManager.addCurrentTrackToPlaylist()
-        case .needsPlaylistChoice:
+        case .inPlaylist, .needsPlaylistChoice:
             withAnimation(animation) {
                 spotifyPlaylistPanel = spotifyPlaylistPanel == .addTrack ? nil : .addTrack
             }
