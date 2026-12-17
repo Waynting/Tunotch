@@ -52,6 +52,10 @@ With your own Client ID, the island can also:
 - list your whole library, including private playlists
 - show a sparkle on the shuffle button while Smart Shuffle is on
 
+The button next to the title tells you at a glance whether you need to add the song, which is handy for the tracks Smart Shuffle mixes in:
+
+![The add button in three states: a filled plus when the track is not in the playlist, a checkmark when it already is, and an outlined plus when you are not playing from your own playlist](docs/images/add-button.png)
+
 | Button next to the title | Meaning |
 | --- | --- |
 | Filled `+` | Not in the playlist you are playing from. Click to add it. |
