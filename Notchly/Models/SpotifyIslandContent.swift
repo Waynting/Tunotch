@@ -66,3 +66,15 @@ nonisolated enum SpotifyIslandContent: String, CaseIterable, Identifiable {
         return (pinned + remaining).filter { includes($0.kind) }
     }
 }
+
+nonisolated extension Array where Element == SpotifyQuickItem {
+    /// Puts the item with `id` in the place of the one with `targetID`. Both are
+    /// found by ID because the strip may be showing only one type of pin.
+    func moving(_ id: String, to targetID: String) -> [SpotifyQuickItem] {
+        guard let source = firstIndex(where: { $0.id == id }),
+              let target = firstIndex(where: { $0.id == targetID }) else { return self }
+        var items = self
+        items.insert(items.remove(at: source), at: target)
+        return items
+    }
+}

@@ -34,6 +34,7 @@ struct ExpandedMusicView: View {
     let quickItems: [SpotifyQuickItem]
     let panelItems: [SpotifyQuickItem]
     let activeItemID: String?
+    let pinActions: SpotifyPinActions
 
     let onPreviewSeek: (CGFloat) -> Void
     let onSeek: (CGFloat) -> Void
@@ -271,6 +272,7 @@ struct ExpandedMusicView: View {
                         items: panelItems,
                         activeItemID: activeItemID,
                         accentColor: waveformColor,
+                        pins: pinActions,
                         onSelect: onSelectPanelPlaylist,
                         onClose: onClosePlaylistPanel
                     )
@@ -280,6 +282,7 @@ struct ExpandedMusicView: View {
                         items: quickItems,
                         activeItemID: activeItemID,
                         accentColor: waveformColor,
+                        pins: pinActions,
                         onSelect: onSelectPlaylist,
                         onBrowse: onBrowsePlaylists
                     )

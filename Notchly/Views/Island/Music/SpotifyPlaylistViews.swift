@@ -59,31 +59,40 @@ struct SpotifyAddToPlaylistButton: View {
 }
 
 /// The quick strip: an "All" button followed by the pinned playlists and
-/// albums. Tapping one starts it.
+/// albums. Tapping one starts it; right-clicking one starts editing the pins.
 struct SpotifyPlaylistRow: View {
     let items: [SpotifyQuickItem]
     let activeItemID: String?
     let accentColor: Color
+    let pins: SpotifyPinActions
     let onSelect: (SpotifyQuickItem) -> Void
     let onBrowse: () -> Void
 
+    @State private var isEditing = false
+
     var body: some View {
         HStack(alignment: .top, spacing: 5) {
-            Button(action: onBrowse) {
+            Button {
+                if isEditing {
+                    withAnimation(.smooth(duration: 0.22, extraBounce: 0)) { isEditing = false }
+                } else {
+                    onBrowse()
+                }
+            } label: {
                 VStack(spacing: 3) {
                     ZStack {
                         RoundedRectangle(cornerRadius: 8, style: .continuous)
-                            .fill(Color.white.opacity(0.1))
+                            .fill(Color.white.opacity(isEditing ? 0.9 : 0.1))
 
-                        Image(systemName: "list.bullet")
+                        Image(systemName: isEditing ? "checkmark" : "list.bullet")
                             .font(.system(size: 13, weight: .semibold))
-                            .foregroundStyle(.white.opacity(0.85))
+                            .foregroundStyle(isEditing ? .black : .white.opacity(0.85))
                     }
                     .frame(width: 34, height: 34)
 
-                    Text("All")
+                    Text(isEditing ? "Done" : "All")
                         .font(.system(size: 9, weight: .medium))
-                        .foregroundStyle(.white.opacity(0.62))
+                        .foregroundStyle(.white.opacity(isEditing ? 0.95 : 0.62))
                         .lineLimit(1)
                 }
                 .frame(width: 44)
@@ -91,23 +100,14 @@ struct SpotifyPlaylistRow: View {
             }
             .buttonStyle(IslandControlButtonStyle(pressedScale: 0.94, hoverScale: 1.04))
 
-            ScrollView(.horizontal, showsIndicators: false) {
-                HStack(alignment: .top, spacing: 5) {
-                    ForEach(items) { item in
-                        Button {
-                            onSelect(item)
-                        } label: {
-                            SpotifyPlaylistTile(
-                                item: item,
-                                isActive: item.id == activeItemID,
-                                accentColor: accentColor
-                            )
-                        }
-                        .buttonStyle(IslandControlButtonStyle(pressedScale: 0.94, hoverScale: 1.04))
-                    }
-                }
-                .padding(.horizontal, 1)
-            }
+            SpotifyPinStrip(
+                items: items,
+                activeItemID: activeItemID,
+                accentColor: accentColor,
+                pins: pins,
+                isEditing: $isEditing,
+                onSelect: onSelect
+            )
         }
         .frame(height: IslandLayout.musicPlaylistRowHeight)
     }
@@ -120,8 +120,12 @@ struct SpotifyPlaylistPanel: View {
     let items: [SpotifyQuickItem]
     let activeItemID: String?
     let accentColor: Color
+    let pins: SpotifyPinActions
     let onSelect: (SpotifyQuickItem) -> Void
     let onClose: () -> Void
+
+    /// The row that was right-clicked; it offers to pin or unpin the item.
+    @State private var editedItemID: String?
 
     private var title: String {
         mode == .addTrack ? "Add to playlist" : "Library"
@@ -170,12 +174,39 @@ struct SpotifyPlaylistPanel: View {
                                 )
                             }
                             .buttonStyle(SubtleHoverButtonStyle(cornerRadius: 8))
+                            .overlay(alignment: .trailing) {
+                                if mode == .browse, item.id == editedItemID {
+                                    pinButton(item)
+                                }
+                            }
+                            .onSecondaryClick {
+                                guard mode == .browse else { return }
+                                editedItemID = editedItemID == item.id ? nil : item.id
+                            }
                         }
                     }
                 }
             }
         }
         .frame(height: IslandLayout.musicPlaylistPanelHeight, alignment: .top)
+    }
+
+    private func pinButton(_ item: SpotifyQuickItem) -> some View {
+        let isPinned = pins.isPinned(item)
+
+        return Button {
+            editedItemID = nil
+            withAnimation(.smooth(duration: 0.22, extraBounce: 0)) { pins.togglePinned(item) }
+        } label: {
+            Label(isPinned ? "Unpin" : "Pin", systemImage: isPinned ? "pin.slash.fill" : "pin.fill")
+                .font(.system(size: 10, weight: .semibold))
+                .foregroundStyle(.black)
+                .padding(.horizontal, 9)
+                .frame(height: 22)
+                .background(Capsule().fill(.white))
+        }
+        .buttonStyle(.plain)
+        .padding(.trailing, 6)
     }
 }
 
@@ -229,7 +260,9 @@ private struct SpotifyPlaylistListRow: View {
     }
 }
 
-private struct SpotifyPlaylistTile: View {
+struct SpotifyPlaylistTile: View {
+    static let width: CGFloat = 52
+
     let item: SpotifyQuickItem
     let isActive: Bool
     let accentColor: Color
@@ -248,7 +281,7 @@ private struct SpotifyPlaylistTile: View {
                 .lineLimit(1)
                 .truncationMode(.tail)
         }
-        .frame(width: 52)
+        .frame(width: Self.width)
         .padding(.vertical, 2)
     }
 }

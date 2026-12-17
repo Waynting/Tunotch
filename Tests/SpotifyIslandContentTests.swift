@@ -25,5 +25,11 @@ func testSpotifyIslandContent() {
     let all = SpotifyIslandContent.both.browseItems(pinned: pinned, playlists: playlists, savedAlbums: albums)
     precondition(all.count == 22 && Array(all.prefix(2)) == pinned)
     precondition(SpotifyIslandContent.both.quickItems(pinned: [], playlists: [], savedAlbums: []).isEmpty)
+
+    // Moving past a pin of the hidden type keeps the order that is visible.
+    let mixed = [playlists[0], albums[0], playlists[1], playlists[2]]
+    precondition(mixed.moving(playlists[0].id, to: playlists[1].id) == [albums[0], playlists[1], playlists[0], playlists[2]])
+    precondition(mixed.moving(playlists[2].id, to: playlists[0].id) == [playlists[2], playlists[0], albums[0], playlists[1]])
+    precondition(mixed.moving(playlists[0].id, to: "gone") == mixed)
     print("Spotify island content passed.")
 }

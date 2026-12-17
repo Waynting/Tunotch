@@ -162,6 +162,7 @@ extension ContentView {
                     quickItems: spotifyManager.quickItems,
                     panelItems: spotifyPanelItems,
                     activeItemID: spotifyManager.activeItemID,
+                    pinActions: spotifyManager.pinActions,
                     onPreviewSeek: { progress in
                         musicManager.previewSeek(toProgress: progress)
                     },

@@ -93,7 +93,9 @@ No Client ID needed.
 1. Drag a public playlist or album from Spotify onto the notch, and drop it when the notch opens up.
 2. While Spotify is the active player, expand the island and click a cover to play it. macOS asks for Automation permission the first time.
 
-To reorder or remove pins, to paste a share link instead, or to show only playlists or only albums, open **Settings → Now Playing → Spotify in the Island**.
+To reorder pins, drag a cover sideways in the island. To remove one, right-click a cover and click its **×**. In the **All** list, right-click an item to pin or unpin it.
+
+To paste a share link instead, or to show only playlists or only albums, open **Settings → Now Playing → Spotify in the Island**.
 
 ## Connect your account (optional)
 

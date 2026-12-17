@@ -292,6 +292,14 @@ final class SpotifyWebAPIManager: ObservableObject {
         pinnedItems.swapAt(index, destination)
     }
 
+    /// Moves a pinned item to where `target` is, as when it is dragged there.
+    func movePinned(_ item: SpotifyQuickItem, to target: SpotifyQuickItem) {
+        let reordered = pinnedItems.moving(item.id, to: target.id)
+        if reordered != pinnedItems {
+            pinnedItems = reordered
+        }
+    }
+
     /// Keeps the stored copies of pinned items in step with the library:
     /// names change, and Spotify's playlist image URLs expire within a day.
     private func refreshPinnedItems() {
