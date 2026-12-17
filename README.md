@@ -8,11 +8,25 @@
   A fork of <a href="https://github.com/Notchly/Notchly">Notchly</a> that adds Spotify playlist controls to the MacBook notch.
 </p>
 
-**中文簡介：** [Notchly](https://github.com/Notchly/Notchly) 的 fork，在 MacBook 瀏海的播放器上加了 Spotify 歌單功能。貼上分享連結就能釘選、切換歌單和專輯，不需要 Client ID；想把正在播的歌加入歌單，再填自己的 Client ID。需要自己從原始碼編譯。
+<p align="center">
+  <a href="https://github.com/Waynting/Notchly/releases/latest/download/Notchly-Spotify.dmg"><strong>Download</strong></a>
+  ·
+  <a href="https://github.com/Waynting/Notchly/releases">Releases</a>
+</p>
+
+**中文簡介：** [Notchly](https://github.com/Notchly/Notchly) 的 fork，在 MacBook 瀏海的播放器上加了 Spotify 歌單功能。貼上分享連結就能釘選、切換歌單和專輯，不需要 Client ID；想把正在播的歌加入歌單，再填自己的 Client ID。下載 DMG 就能安裝，第一次開啟要到「系統設定 → 隱私權與安全性」按「強制打開」。
 
 ## Install
 
-You need a MacBook with a notch, macOS 14.6 or newer, and Xcode 26 or newer. Quit the official Notchly first.
+You need an Apple silicon MacBook with a notch and macOS 14.6 or newer.
+
+1. Download [Notchly-Spotify.dmg](https://github.com/Waynting/Notchly/releases/latest/download/Notchly-Spotify.dmg) and open it.
+2. Quit the official Notchly if you use it, then drag Notchly to Applications. This replaces the official app.
+3. Open Notchly. macOS blocks it the first time, because this build is not notarized by Apple. Go to **System Settings → Privacy & Security** and choose **Open Anyway**.
+
+### Build from source
+
+Or build it yourself with Xcode 26 or newer:
 
 ```sh
 git clone https://github.com/Waynting/Notchly.git
@@ -62,7 +76,7 @@ Why your own? Spotify limits a personal app to its owner plus five users added b
 - Without an account, the island does not highlight what is playing and cannot tell you when Spotify fails to play a link.
 - Smart Shuffle can only be switched on in Spotify itself.
 - The sign-in token stays in your keychain. The Spotify features talk only to Spotify, and the fork adds no analytics.
-- Automatic updates are off, because an official update would replace this build.
+- Automatic updates are off, because an official update would replace this build. Download new versions from [Releases](https://github.com/Waynting/Notchly/releases).
 - This build shares its settings with the official Notchly, so run only one at a time.
 
 ## Credits
