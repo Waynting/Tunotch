@@ -17,6 +17,7 @@ struct ExpandedMusicView: View {
     let isPlaying: Bool
     let isShuffleEnabled: Bool
     let isShuffleControlAvailable: Bool
+    let isSmartShuffleEnabled: Bool
     let isLivestream: Bool
     let waveformColor: Color
     let playbackPositionText: String
@@ -27,6 +28,12 @@ struct ExpandedMusicView: View {
     let isVolumeControlExpanded: Bool
     let size: CGSize
     let playPauseBounce: Bool
+    let playlistAddState: SpotifyTrackAddState
+    let showsPlaylistSection: Bool
+    let playlistPanel: SpotifyPlaylistPanelMode?
+    let quickPlaylists: [SpotifyPlaylist]
+    let panelPlaylists: [SpotifyPlaylist]
+    let activePlaylistID: String?
 
     let onPreviewSeek: (CGFloat) -> Void
     let onSeek: (CGFloat) -> Void
@@ -38,6 +45,11 @@ struct ExpandedMusicView: View {
     let onTogglePlay: () -> Void
     let onNext: () -> Void
     let onOpenSourceApp: () -> Void
+    let onAddToPlaylist: () -> Void
+    let onSelectPlaylist: (SpotifyPlaylist) -> Void
+    let onBrowsePlaylists: () -> Void
+    let onSelectPanelPlaylist: (SpotifyPlaylist) -> Void
+    let onClosePlaylistPanel: () -> Void
 
     private var displayVolume: Double {
         isOutputMuted ? 0 : min(max(outputVolume, 0), 1)
@@ -66,60 +78,72 @@ struct ExpandedMusicView: View {
 
     var body: some View {
         VStack(alignment: .leading, spacing: 13) {
-            Button(action: onOpenSourceApp) {
-                HStack(alignment: .center, spacing: 10) {
-                    ZStack {
-                        if let artwork {
-                            Image(nsImage: artwork)
-                                .resizable()
-                                .scaledToFill()
-                                .frame(width: 42, height: 42)
-                                .clipShape(RoundedRectangle(cornerRadius: 10, style: .continuous))
-                                .id(artworkTransitionKey)
-                                .transition(.opacity.combined(with: .scale(scale: 0.96)))
-                        } else {
-                            ZStack {
-                                RoundedRectangle(cornerRadius: 10, style: .continuous)
-                                    .fill(Color.white.opacity(0.08))
+            HStack(alignment: .center, spacing: 4) {
+                Button(action: onOpenSourceApp) {
+                    HStack(alignment: .center, spacing: 10) {
+                        ZStack {
+                            if let artwork {
+                                Image(nsImage: artwork)
+                                    .resizable()
+                                    .scaledToFill()
                                     .frame(width: 42, height: 42)
+                                    .clipShape(RoundedRectangle(cornerRadius: 10, style: .continuous))
+                                    .id(artworkTransitionKey)
+                                    .transition(.opacity.combined(with: .scale(scale: 0.96)))
+                            } else {
+                                ZStack {
+                                    RoundedRectangle(cornerRadius: 10, style: .continuous)
+                                        .fill(Color.white.opacity(0.08))
+                                        .frame(width: 42, height: 42)
 
-                                Image(systemName: "music.note")
-                                    .font(.system(size: 16, weight: .semibold))
-                                    .foregroundStyle(.white)
+                                    Image(systemName: "music.note")
+                                        .font(.system(size: 16, weight: .semibold))
+                                        .foregroundStyle(.white)
+                                }
+                                .id("placeholder")
+                                .transition(.opacity)
                             }
-                            .id("placeholder")
-                            .transition(.opacity)
                         }
+                        .frame(width: 42, height: 42)
+                        .animation(.easeInOut(duration: 0.28), value: artworkTransitionKey)
+
+                        VStack(alignment: .leading, spacing: 3) {
+                            Text(title.isEmpty ? "Now Playing" : title)
+                                .font(.system(size: 16, weight: .bold))
+                                .foregroundStyle(.white)
+                                .lineLimit(1)
+
+                            Text(artist.isEmpty ? sourceName : artist)
+                                .font(.system(size: 13, weight: .medium))
+                                .foregroundStyle(.white.opacity(0.7))
+                                .lineLimit(1)
+                        }
+
+                        Spacer()
+
+                        Text(sourceName.isEmpty ? "Now Playing" : sourceName)
+                            .font(.system(size: 11, weight: .medium))
+                            .foregroundStyle(.white.opacity(0.5))
                     }
-                    .frame(width: 42, height: 42)
-                    .animation(.easeInOut(duration: 0.28), value: artworkTransitionKey)
-
-                    VStack(alignment: .leading, spacing: 3) {
-                        Text(title.isEmpty ? "Now Playing" : title)
-                            .font(.system(size: 16, weight: .bold))
-                            .foregroundStyle(.white)
-                            .lineLimit(1)
-
-                        Text(artist.isEmpty ? sourceName : artist)
-                            .font(.system(size: 13, weight: .medium))
-                            .foregroundStyle(.white.opacity(0.7))
-                            .lineLimit(1)
-                    }
-
-                    Spacer()
-
-                    Text(sourceName.isEmpty ? "Now Playing" : sourceName)
-                        .font(.system(size: 11, weight: .medium))
-                        .foregroundStyle(.white.opacity(0.5))
+                    .contentShape(Rectangle())
                 }
-                .contentShape(Rectangle())
+                .buttonStyle(SubtleHoverButtonStyle(
+                    pressedScale: 0.98,
+                    hoverScale: 1.01,
+                    hoverBackgroundOpacity: 0.06,
+                    cornerRadius: 13
+                ))
+
+                if playlistAddState != .hidden {
+                    SpotifyAddToPlaylistButton(
+                        state: playlistAddState,
+                        isChoosing: playlistPanel == .addTrack,
+                        action: onAddToPlaylist
+                    )
+                    .transition(.opacity.combined(with: .scale(scale: 0.8)))
+                }
             }
-            .buttonStyle(SubtleHoverButtonStyle(
-                pressedScale: 0.98,
-                hoverScale: 1.01,
-                hoverBackgroundOpacity: 0.06,
-                cornerRadius: 13
-            ))
+            .animation(.easeInOut(duration: 0.2), value: playlistAddState)
 
             VStack(spacing: 6) {
                 if isLivestream {
@@ -168,6 +192,17 @@ struct ExpandedMusicView: View {
                             .frame(width: 34, height: 34)
                             .foregroundStyle(shuffleIconColor)
                             .contentTransition(.symbolEffect(.replace))
+                            .overlay(alignment: .topTrailing) {
+                                // Spotify's Smart Shuffle mark: a sparkle on the shuffle glyph.
+                                if isShuffleEnabled && isSmartShuffleEnabled {
+                                    Image(systemName: "sparkle")
+                                        .font(.system(size: 7, weight: .bold))
+                                        .foregroundStyle(shuffleIconColor)
+                                        .offset(x: -5, y: 6)
+                                        .transition(.opacity.combined(with: .scale(scale: 0.6)))
+                                }
+                            }
+                            .animation(.easeInOut(duration: 0.18), value: isSmartShuffleEnabled)
                     }
                     .disabled(isLivestream || !isShuffleControlAvailable)
                     .buttonStyle(IslandControlButtonStyle())
@@ -226,6 +261,29 @@ struct ExpandedMusicView: View {
                     onToggleMute: onToggleMute
                 )
                 .transition(.opacity.combined(with: .offset(y: -6)))
+            }
+
+            if showsPlaylistSection {
+                if let playlistPanel {
+                    SpotifyPlaylistPanel(
+                        mode: playlistPanel,
+                        playlists: panelPlaylists,
+                        activePlaylistID: activePlaylistID,
+                        accentColor: waveformColor,
+                        onSelect: onSelectPanelPlaylist,
+                        onClose: onClosePlaylistPanel
+                    )
+                    .transition(.opacity)
+                } else {
+                    SpotifyPlaylistRow(
+                        playlists: quickPlaylists,
+                        activePlaylistID: activePlaylistID,
+                        accentColor: waveformColor,
+                        onSelect: onSelectPlaylist,
+                        onBrowse: onBrowsePlaylists
+                    )
+                    .transition(.opacity)
+                }
             }
         }
         .padding(.horizontal, 16)

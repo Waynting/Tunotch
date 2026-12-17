@@ -123,7 +123,9 @@ final class AppMenuController: NSObject {
 
         menu.addItem(.separator())
         menu.addItem(whatsNewItem)
-        menu.addItem(updatesItem)
+        if ForkConfiguration.allowsUpstreamUpdates {
+            menu.addItem(updatesItem)
+        }
         menu.addItem(quitItem)
         return menu
     }
@@ -173,6 +175,8 @@ final class AppMenuController: NSObject {
     }
 
     @objc private func checkForUpdates() {
+        guard ForkConfiguration.allowsUpstreamUpdates else { return }
+
         NSApp.setActivationPolicy(.accessory)
         NSApp.activate(ignoringOtherApps: true)
 
@@ -186,6 +190,7 @@ final class AppMenuController: NSObject {
     }
 
     private func startUpdaterIfNeeded() {
+        guard ForkConfiguration.allowsUpstreamUpdates else { return }
         guard !hasStartedUpdater else { return }
         updaterController.startUpdater()
         hasStartedUpdater = true

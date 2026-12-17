@@ -44,6 +44,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
         menuController.install()
         environment.agentEventManager.start()
         environment.musicManager.start()
+        SpotifyWebAPIManager.shared.start(observing: environment.musicManager)
         environment.networkStatusManager.start()
         overlayController.show()
         environment.lockScreenIdentityManager.start(

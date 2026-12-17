@@ -9,6 +9,7 @@ import SwiftUI
 
 struct MusicSettingsView: View {
     @ObservedObject var settingsManager: SettingsManager
+    @ObservedObject var spotifyManager = SpotifyWebAPIManager.shared
 
     var body: some View {
         VStack(alignment: .leading, spacing: 22) {
@@ -78,6 +79,9 @@ struct MusicSettingsView: View {
                 .font(.system(size: 12))
                 .foregroundStyle(.secondary)
                 .padding(.horizontal, 4)
+
+            SpotifySettingsView(spotifyManager: spotifyManager)
+                .padding(.top, 8)
         }
         .frame(maxWidth: .infinity, alignment: .topLeading)
     }

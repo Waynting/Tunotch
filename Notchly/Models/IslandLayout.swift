@@ -12,12 +12,21 @@ struct IslandLayout {
     let isMusicModule: Bool
     let showChargingPop: Bool
     let isMusicVolumeControlExpanded: Bool
+    /// Height of the Spotify playlist section under the music controls, or 0.
+    let musicPlaylistSectionHeight: CGFloat
     let closedHeight: CGFloat
     let islandWidth: CGFloat
     let allowsCompactBaseWidth: Bool
     let idleWidthOverride: CGFloat?
 
     let spacing: CGFloat = 10
+
+    /// Height of the Spotify playlist strip in the expanded music island.
+    static let musicPlaylistRowHeight: CGFloat = 52
+    /// Height of the full Spotify playlist list in the expanded music island.
+    static let musicPlaylistPanelHeight: CGFloat = 190
+    /// Matches the vertical spacing between sections of the expanded music island.
+    static let musicSectionSpacing: CGFloat = 13
 
     var baseWidth: CGFloat {
         min(max(islandWidth, allowsCompactBaseWidth ? 160 : 280), 360)
@@ -48,7 +57,11 @@ struct IslandLayout {
     }
 
     var musicOpenedSize: CGSize {
-        CGSize(width: baseWidth, height: isMusicVolumeControlExpanded ? 228 : 190)
+        var height: CGFloat = isMusicVolumeControlExpanded ? 228 : 190
+        if musicPlaylistSectionHeight > 0 {
+            height += musicPlaylistSectionHeight + Self.musicSectionSpacing
+        }
+        return CGSize(width: baseWidth, height: height)
     }
 
     var musicPreviewSize: CGSize {

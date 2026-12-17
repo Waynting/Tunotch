@@ -20,6 +20,7 @@ struct ContentView: View {
     @ObservedObject var lockScreenOverlayModel: LockScreenOverlayModel
     let animationsEnabled: Bool
     let onClosedHeightChange: (CGFloat) -> Void
+    @ObservedObject var spotifyManager = SpotifyWebAPIManager.shared
 
     @State var status: IslandStatus = .closed
     @State var showChargingPop = false
@@ -58,6 +59,7 @@ struct ContentView: View {
     @State var playPauseBounce = false
     @State var skipIndicator: String?
     @State var showMusicVolumeControl = false
+    @State var spotifyPlaylistPanel: SpotifyPlaylistPanelMode?
     @State var isAgentMusicTransitionActive = false
     @State var agentMusicReturnStatus: IslandStatus = .closed
     @State var displayedAgentEvent: AgentEvent?
@@ -177,7 +179,16 @@ struct ContentView: View {
         }
         .onChange(of: status) { _, newValue in
             playPendingNetworkEventIfReady()
-            guard newValue != .opened else { return }
+            guard newValue != .opened else {
+                // The shuffle mode can change in Spotify without a track change.
+                if musicManager.currentSource == .spotify {
+                    spotifyManager.refreshShuffleMode()
+                }
+                return
+            }
+            if spotifyPlaylistPanel != nil {
+                spotifyPlaylistPanel = nil
+            }
             guard showMusicVolumeControl else { return }
             showMusicVolumeControl = false
         }
@@ -234,6 +245,7 @@ struct ContentView: View {
         .animation(animation, value: status)
         .animation(.easeInOut(duration: 0.18), value: focusStatusIsActive)
         .animation(animation, value: showMusicVolumeControl)
+        .animation(animation, value: spotifyPlaylistPanel)
         .animation(.easeInOut(duration: 0.22), value: batteryManager.batteryLevel)
         .preferredColorScheme(.dark)
     }

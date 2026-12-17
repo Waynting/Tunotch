@@ -1,0 +1,853 @@
+//
+//  SpotifyWebAPIManager.swift
+//  Notchly
+//
+//  Fork feature: Spotify playlist actions in the expanded island.
+//  - Add the playing track to the playlist it is playing from (the tracks
+//    Smart Shuffle mixes in are not in the playlist yet).
+//  - Start one of the pinned playlists.
+//
+//  Playback transport (play/pause/skip) still goes through MusicManager; the
+//  Web API is only called when the track changes or the user taps a control.
+//
+
+import AppKit
+import Combine
+import CryptoKit
+import Foundation
+
+@MainActor
+final class SpotifyWebAPIManager: ObservableObject {
+    static let shared = SpotifyWebAPIManager()
+
+    static let callbackPort: UInt16 = 43879
+    static let callbackPath = "/callback"
+    /// Must be registered verbatim as a Redirect URI in the Spotify Developer Dashboard.
+    static let redirectURI = "http://127.0.0.1:43879/callback"
+    static let dashboardURL = "https://developer.spotify.com/dashboard"
+
+    private static let scopes = [
+        "user-read-playback-state",
+        "user-modify-playback-state",
+        "playlist-read-private",
+        "playlist-read-collaborative",
+        "playlist-modify-private",
+        "playlist-modify-public"
+    ]
+
+    private enum DefaultsKey {
+        static let clientID = "spotifyClientID"
+        static let pinnedPlaylistIDs = "spotifyPinnedPlaylistIDs"
+    }
+
+    private struct PendingAuthorization {
+        let state: String
+        let verifier: String
+        let clientID: String
+    }
+
+    private struct AddTarget: Equatable {
+        let playlistID: String
+        let playlistName: String
+        let trackURI: String
+    }
+
+    private struct PlaylistTrackCache {
+        var snapshotID: String?
+        var uris: Set<String>
+    }
+
+    // MARK: - Published state
+
+    @Published var clientID: String {
+        didSet {
+            UserDefaults.standard.set(clientID, forKey: DefaultsKey.clientID)
+            client.clientID = trimmedClientID
+        }
+    }
+
+    /// Playlists shown in the island, in the order they were pinned.
+    @Published var pinnedPlaylistIDs: [String] {
+        didSet {
+            UserDefaults.standard.set(pinnedPlaylistIDs, forKey: DefaultsKey.pinnedPlaylistIDs)
+        }
+    }
+
+    @Published private(set) var isConnected = false
+    @Published private(set) var isConnecting = false
+    @Published private(set) var accountName: String?
+    @Published private(set) var lastError: String?
+    @Published private(set) var playlists: [SpotifyPlaylist] = []
+    @Published private(set) var isLoadingPlaylists = false
+    @Published private(set) var activePlaylistID: String?
+    @Published private(set) var trackAddState: SpotifyTrackAddState = .hidden
+    /// Whether Spotify reports Smart Shuffle as on. Read-only: the Web API can
+    /// report this mode but has no way to switch it on.
+    @Published private(set) var isSmartShuffleOn = false
+    /// Short confirmation or failure text shown in place of the artist name.
+    @Published private(set) var feedback: String?
+
+    // MARK: - Private state
+
+    private let client = SpotifyAPIClient()
+    private let callbackServer = SpotifyAuthCallbackServer()
+    private weak var musicManager: MusicManager?
+    private var cancellables = Set<AnyCancellable>()
+    private var isStarted = false
+
+    private var userID: String?
+    private var pendingAuthorization: PendingAuthorization?
+    private var authorizationTimeoutTask: Task<Void, Never>?
+    private var contextTask: Task<Void, Never>?
+    private var playTask: Task<Void, Never>?
+    private var shuffleModeTask: Task<Void, Never>?
+    private var feedbackTask: Task<Void, Never>?
+    private var addTarget: AddTarget?
+    private var currentTrackURI: String?
+    private var playlistTrackCache: [String: PlaylistTrackCache] = [:]
+    private var trackFetchTasks: [String: Task<Set<String>, Error>] = [:]
+    private var playlistsLoadedAt = Date.distantPast
+
+    private let playlistsRefreshInterval: TimeInterval = 6 * 60 * 60
+    private let maximumCachedPlaylists = 6
+
+    private init() {
+        clientID = UserDefaults.standard.string(forKey: DefaultsKey.clientID) ?? ""
+        pinnedPlaylistIDs = UserDefaults.standard.stringArray(forKey: DefaultsKey.pinnedPlaylistIDs) ?? []
+        client.clientID = trimmedClientID
+        client.onAuthorizationLost = { [weak self] in
+            self?.handleAuthorizationLost()
+        }
+    }
+
+    // MARK: - Derived state
+
+    var trimmedClientID: String {
+        clientID.trimmingCharacters(in: .whitespacesAndNewlines)
+    }
+
+    /// The pinned playlists that still exist in the library, in pin order.
+    private var pinnedPlaylists: [SpotifyPlaylist] {
+        guard !pinnedPlaylistIDs.isEmpty else { return [] }
+
+        var byID: [String: SpotifyPlaylist] = [:]
+        for playlist in playlists where byID[playlist.id] == nil {
+            byID[playlist.id] = playlist
+        }
+
+        return pinnedPlaylistIDs.compactMap { byID[$0] }
+    }
+
+    /// The playlists in the island's quick strip: the pinned ones, or the first
+    /// few from the library until something is pinned.
+    var quickPlaylists: [SpotifyPlaylist] {
+        let pinned = pinnedPlaylists
+        return pinned.isEmpty ? Array(playlists.prefix(8)) : pinned
+    }
+
+    /// Every playlist in the library, pinned ones first.
+    var browsePlaylists: [SpotifyPlaylist] {
+        let pinned = pinnedPlaylists
+        guard !pinned.isEmpty else { return playlists }
+
+        let pinnedIDs = Set(pinned.map(\.id))
+        return pinned + playlists.filter { !pinnedIDs.contains($0.id) }
+    }
+
+    /// The playlists the user can add tracks to, pinned ones first.
+    var editablePlaylists: [SpotifyPlaylist] {
+        browsePlaylists.filter { canEdit($0) }
+    }
+
+    func isPinned(_ playlist: SpotifyPlaylist) -> Bool {
+        pinnedPlaylistIDs.contains(playlist.id)
+    }
+
+    func togglePinned(_ playlist: SpotifyPlaylist) {
+        if let index = pinnedPlaylistIDs.firstIndex(of: playlist.id) {
+            pinnedPlaylistIDs.remove(at: index)
+        } else {
+            pinnedPlaylistIDs.append(playlist.id)
+        }
+    }
+
+    // MARK: - Lifecycle
+
+    func start(observing musicManager: MusicManager) {
+        guard !isStarted else { return }
+        isStarted = true
+        self.musicManager = musicManager
+
+        musicManager.$currentTrackIdentity
+            .combineLatest(musicManager.$currentSource)
+            .map { identity, source in
+                source == .spotify ? identity : ""
+            }
+            .removeDuplicates()
+            .debounce(for: .milliseconds(500), scheduler: DispatchQueue.main)
+            .sink { [weak self] identity in
+                self?.handleTrackChange(identity: identity)
+            }
+            .store(in: &cancellables)
+
+        guard !trimmedClientID.isEmpty, client.hasRefreshToken else { return }
+        isConnected = true
+
+        Task { [weak self] in
+            await self?.bootstrap()
+        }
+    }
+
+    private func bootstrap() async {
+        await loadProfile()
+        await reloadPlaylists()
+        refreshPlaybackContext()
+    }
+
+    // MARK: - Connecting
+
+    func connect() {
+        guard !isConnecting else { return }
+
+        let clientID = trimmedClientID
+        guard !clientID.isEmpty else {
+            lastError = SpotifyAPIError.missingClientID.userMessage
+            return
+        }
+
+        let pending = PendingAuthorization(
+            state: Self.randomToken(byteCount: 16),
+            verifier: Self.randomToken(byteCount: 64),
+            clientID: clientID
+        )
+        guard let url = Self.authorizationURL(for: pending) else {
+            lastError = SpotifyAPIError.invalidResponse.userMessage
+            return
+        }
+
+        do {
+            try callbackServer.start(
+                port: Self.callbackPort,
+                path: Self.callbackPath
+            ) { [weak self] parameters in
+                Task { @MainActor [weak self] in
+                    await self?.handleAuthorizationCallback(parameters)
+                }
+            }
+        } catch {
+            lastError = SpotifyAPIError.callbackServerUnavailable.userMessage
+            return
+        }
+
+        pendingAuthorization = pending
+        isConnecting = true
+        lastError = nil
+        NSWorkspace.shared.open(url)
+
+        authorizationTimeoutTask?.cancel()
+        authorizationTimeoutTask = Task { [weak self] in
+            try? await Task.sleep(for: .seconds(180))
+            guard !Task.isCancelled else { return }
+            self?.finishAuthorization(error: "Spotify sign-in timed out.")
+        }
+    }
+
+    func cancelConnect() {
+        guard isConnecting else { return }
+        finishAuthorization(error: nil)
+    }
+
+    func disconnect() {
+        finishAuthorization(error: nil)
+        client.clearTokens()
+        resetSessionState()
+    }
+
+    private func handleAuthorizationCallback(_ parameters: [String: String]) async {
+        guard let pending = pendingAuthorization else { return }
+
+        if let error = parameters["error"] {
+            let message: String
+            switch error {
+            case "callback_server_failed":
+                message = "Port \(Self.callbackPort) is in use. Quit the app using it and try again."
+            case "access_denied":
+                message = "Spotify sign-in was cancelled."
+            default:
+                message = "Spotify sign-in failed (\(error))."
+            }
+            finishAuthorization(error: message)
+            return
+        }
+
+        guard parameters["state"] == pending.state,
+              let code = parameters["code"],
+              !code.isEmpty else {
+            finishAuthorization(error: "Spotify sign-in returned an unexpected response.")
+            return
+        }
+
+        // Claim the callback so a repeated request cannot redeem the code twice.
+        pendingAuthorization = nil
+
+        do {
+            client.clientID = pending.clientID
+            try await client.exchangeAuthorizationCode(
+                code,
+                verifier: pending.verifier,
+                redirectURI: Self.redirectURI
+            )
+            finishAuthorization(error: nil)
+            isConnected = true
+            await bootstrap()
+        } catch {
+            finishAuthorization(error: Self.message(for: error))
+        }
+    }
+
+    private func finishAuthorization(error: String?) {
+        authorizationTimeoutTask?.cancel()
+        authorizationTimeoutTask = nil
+        pendingAuthorization = nil
+        callbackServer.stop()
+        isConnecting = false
+        lastError = error
+    }
+
+    private func handleAuthorizationLost() {
+        resetSessionState()
+        lastError = "Spotify sign-in expired. Connect again."
+    }
+
+    private func resetSessionState() {
+        contextTask?.cancel()
+        contextTask = nil
+        playTask?.cancel()
+        playTask = nil
+        shuffleModeTask?.cancel()
+        shuffleModeTask = nil
+        isSmartShuffleOn = false
+        isConnected = false
+        accountName = nil
+        userID = nil
+        playlists = []
+        playlistsLoadedAt = .distantPast
+        activePlaylistID = nil
+        addTarget = nil
+        currentTrackURI = nil
+        trackAddState = .hidden
+        playlistTrackCache = [:]
+    }
+
+    private func loadProfile() async {
+        do {
+            let profile = try await client.get(SpotifyProfile.self, "/me")
+            userID = profile.id
+            accountName = profile.displayName ?? profile.id
+        } catch {
+            record(error)
+        }
+    }
+
+    // MARK: - Playlists
+
+    func reloadPlaylists() async {
+        guard isConnected, !isLoadingPlaylists else { return }
+        isLoadingPlaylists = true
+        defer { isLoadingPlaylists = false }
+
+        do {
+            var loaded: [SpotifyPlaylist] = []
+            var offset = 0
+            let pageSize = 50
+
+            while offset < 500 {
+                let page = try await client.get(
+                    SpotifyPlaylistPage.self,
+                    "/me/playlists",
+                    query: [
+                        URLQueryItem(name: "limit", value: String(pageSize)),
+                        URLQueryItem(name: "offset", value: String(offset))
+                    ]
+                )
+                let entries = page.items ?? []
+                loaded.append(contentsOf: entries.compactMap(\.value))
+                offset += pageSize
+
+                if page.next == nil || entries.isEmpty {
+                    break
+                }
+            }
+
+            playlists = loaded
+            playlistsLoadedAt = Date()
+            lastError = nil
+        } catch {
+            record(error)
+        }
+    }
+
+    /// Starts a playlist on the active Spotify device.
+    func play(_ playlist: SpotifyPlaylist) {
+        guard isConnected else { return }
+
+        let previousActivePlaylistID = activePlaylistID
+        activePlaylistID = playlist.id
+
+        playTask?.cancel()
+        playTask = Task { [weak self] in
+            guard let self else { return }
+
+            do {
+                try await self.startPlayback(of: playlist)
+                guard !Task.isCancelled else { return }
+                self.showFeedback("Playing \(playlist.displayName)")
+            } catch {
+                guard !Task.isCancelled else { return }
+                self.activePlaylistID = previousActivePlaylistID
+                self.record(error)
+                self.showFeedback(Self.message(for: error))
+            }
+        }
+    }
+
+    private func startPlayback(of playlist: SpotifyPlaylist) async throws {
+        let body: [String: Any] = ["context_uri": playlist.uri]
+
+        do {
+            try await client.send("PUT", "/me/player/play", json: body)
+        } catch SpotifyAPIError.http(let status, _) where status == 404 {
+            // No active device. Spotify keeps a paused desktop app in the device
+            // list, so target one explicitly.
+            guard let deviceID = try await preferredDeviceID() else {
+                throw SpotifyAPIError.http(status: 404, message: "Open Spotify to start playback.")
+            }
+            try await client.send(
+                "PUT",
+                "/me/player/play",
+                query: [URLQueryItem(name: "device_id", value: deviceID)],
+                json: body
+            )
+        }
+    }
+
+    private func preferredDeviceID() async throws -> String? {
+        let response = try await client.get(SpotifyDevicesResponse.self, "/me/player/devices")
+        let usable = (response.devices ?? []).filter { device in
+            device.id != nil && device.isRestricted != true
+        }
+
+        if let active = usable.first(where: { $0.isActive == true }) {
+            return active.id
+        }
+        if let computer = usable.first(where: { $0.type == "Computer" }) {
+            return computer.id
+        }
+        return usable.first?.id
+    }
+
+    // MARK: - Playing track ↔ playlist
+
+    /// Re-reads what Spotify is playing and whether it belongs to its playlist.
+    func refreshPlaybackContext() {
+        let identity = musicManager?.currentSource == .spotify
+            ? (musicManager?.currentTrackIdentity ?? "")
+            : ""
+        handleTrackChange(identity: identity)
+    }
+
+    private func handleTrackChange(identity: String) {
+        contextTask?.cancel()
+        contextTask = nil
+        addTarget = nil
+        currentTrackURI = nil
+        trackAddState = .hidden
+
+        guard isConnected, !identity.isEmpty else {
+            if identity.isEmpty {
+                activePlaylistID = nil
+            }
+            return
+        }
+
+        if Date().timeIntervalSince(playlistsLoadedAt) > playlistsRefreshInterval {
+            Task { [weak self] in
+                await self?.reloadPlaylists()
+            }
+        }
+
+        let expectedTitle = musicManager?.trackTitle ?? ""
+        contextTask = Task { [weak self] in
+            await self?.resolvePlaybackContext(expectedTitle: expectedTitle)
+        }
+    }
+
+    private func resolvePlaybackContext(expectedTitle: String) async {
+        // The Web API can lag behind the local player right after a skip, so
+        // wait until it reports the track the island is showing.
+        var resolved: SpotifyPlaybackState?
+
+        for attempt in 0..<3 {
+            if attempt > 0 {
+                try? await Task.sleep(for: .milliseconds(900))
+            }
+            guard !Task.isCancelled else { return }
+
+            do {
+                let state = try await client.getIfPresent(SpotifyPlaybackState.self, "/me/player")
+                if let state, Self.titlesMatch(state.item?.name, expectedTitle) {
+                    resolved = state
+                    break
+                }
+            } catch {
+                guard !Task.isCancelled else { return }
+                record(error)
+                return
+            }
+        }
+
+        guard !Task.isCancelled else { return }
+        guard let state = resolved, let trackURI = state.item?.uri else { return }
+
+        isSmartShuffleOn = state.smartShuffle == true
+
+        let playlistID = state.context?.playlistID
+        activePlaylistID = playlistID
+
+        // Only catalog tracks can be added to a playlist through the Web API.
+        guard trackURI.hasPrefix("spotify:track:"), state.item?.isLocal != true else {
+            return
+        }
+        currentTrackURI = trackURI
+
+        // Anywhere other than a playlist the user can edit (an album, a radio,
+        // someone else's playlist), the user chooses where the track goes.
+        guard let playlistID else {
+            trackAddState = .needsPlaylistChoice
+            return
+        }
+        if let known = playlists.first(where: { $0.id == playlistID }), !canEdit(known) {
+            trackAddState = .needsPlaylistChoice
+            return
+        }
+
+        do {
+            let playlist = try await playlistDetails(playlistID)
+            guard !Task.isCancelled else { return }
+            guard canEdit(playlist) else {
+                trackAddState = .needsPlaylistChoice
+                return
+            }
+
+            let uris = try await trackURIs(for: playlist)
+            guard !Task.isCancelled else { return }
+
+            var isInPlaylist = uris.contains(trackURI)
+            if !isInPlaylist, let originalURI = state.item?.linkedFrom?.uri {
+                isInPlaylist = uris.contains(originalURI)
+            }
+
+            if isInPlaylist {
+                // Already there: the button offers the other playlists instead.
+                trackAddState = .needsPlaylistChoice
+            } else {
+                // Typically a track Smart Shuffle mixed in.
+                addTarget = AddTarget(
+                    playlistID: playlist.id,
+                    playlistName: playlist.displayName,
+                    trackURI: trackURI
+                )
+                trackAddState = .canAddToContext
+            }
+        } catch SpotifyAPIError.http(let status, _) where status == 403 || status == 404 {
+            // Spotify-owned and other unreadable playlists.
+            guard !Task.isCancelled else { return }
+            trackAddState = .needsPlaylistChoice
+        } catch {
+            guard !Task.isCancelled else { return }
+            record(error)
+            trackAddState = .needsPlaylistChoice
+        }
+    }
+
+    /// Adds the playing track to the playlist it is playing from.
+    func addCurrentTrackToPlaylist() {
+        guard trackAddState == .canAddToContext, let target = addTarget else { return }
+        trackAddState = .adding
+
+        Task { [weak self] in
+            await self?.performAdd(target, stateOnFailure: .canAddToContext)
+        }
+    }
+
+    /// Adds the playing track to a playlist the user picked.
+    func addCurrentTrack(to playlist: SpotifyPlaylist) {
+        guard isConnected, trackAddState != .adding, let trackURI = currentTrackURI else { return }
+
+        let target = AddTarget(
+            playlistID: playlist.id,
+            playlistName: playlist.displayName,
+            trackURI: trackURI
+        )
+        let previousState = trackAddState
+        trackAddState = .adding
+
+        Task { [weak self] in
+            await self?.performAdd(target, stateOnFailure: previousState)
+        }
+    }
+
+    private func performAdd(_ target: AddTarget, stateOnFailure: SpotifyTrackAddState) async {
+        var message = ""
+        var succeeded = false
+
+        do {
+            // Re-check against the live playlist first: the track may have been
+            // added from the Spotify app since the last look, and the Web API
+            // does not reject duplicates.
+            let playlist = try await playlistDetails(target.playlistID)
+            let uris = try await trackURIs(for: playlist)
+
+            if uris.contains(target.trackURI) {
+                message = "Already in \(target.playlistName)"
+            } else {
+                let data = try await client.send(
+                    "POST",
+                    "/playlists/\(target.playlistID)/items",
+                    json: ["uris": [target.trackURI]]
+                )
+                let snapshot = try? client.decode(SpotifySnapshotResponse.self, from: data)
+
+                var cache = playlistTrackCache[target.playlistID]
+                    ?? PlaylistTrackCache(snapshotID: nil, uris: uris)
+                cache.uris.insert(target.trackURI)
+                cache.snapshotID = snapshot?.snapshotId
+                playlistTrackCache[target.playlistID] = cache
+
+                message = "Added to \(target.playlistName)"
+            }
+            succeeded = true
+        } catch {
+            record(error)
+            message = Self.message(for: error)
+        }
+
+        // Only touch the button if the same track is still playing.
+        if currentTrackURI == target.trackURI, trackAddState == .adding {
+            if succeeded, target.playlistID == addTarget?.playlistID {
+                // The track is now in the playlist it is playing from, so the
+                // one-click add no longer applies.
+                addTarget = nil
+                trackAddState = .needsPlaylistChoice
+            } else {
+                trackAddState = stateOnFailure
+            }
+        }
+        showFeedback(message)
+    }
+
+    private func playlistDetails(_ playlistID: String) async throws -> SpotifyPlaylist {
+        try await client.get(
+            SpotifyPlaylist.self,
+            "/playlists/\(playlistID)",
+            query: [
+                URLQueryItem(
+                    name: "fields",
+                    value: "id,name,uri,snapshot_id,collaborative,owner(id)"
+                )
+            ]
+        )
+    }
+
+    private func canEdit(_ playlist: SpotifyPlaylist) -> Bool {
+        if playlist.collaborative == true {
+            return true
+        }
+        // When ownership cannot be determined, let Spotify decide on add.
+        guard let userID, let ownerID = playlist.owner?.id else {
+            return true
+        }
+        return ownerID == userID
+    }
+
+    /// The track URIs of a playlist, cached per playlist snapshot.
+    private func trackURIs(for playlist: SpotifyPlaylist) async throws -> Set<String> {
+        if let cached = playlistTrackCache[playlist.id],
+           let cachedSnapshotID = cached.snapshotID,
+           cachedSnapshotID == playlist.snapshotId {
+            return cached.uris
+        }
+
+        let playlistID = playlist.id
+        let fetchKey = playlistID + "|" + (playlist.snapshotId ?? "")
+
+        // The download is not tied to the track that asked for it, so skipping
+        // through a long playlist does not restart it every time.
+        let task: Task<Set<String>, Error>
+        if let running = trackFetchTasks[fetchKey] {
+            task = running
+        } else {
+            let client = client
+            task = Task<Set<String>, Error> {
+                try await SpotifyWebAPIManager.fetchAllTrackURIs(playlistID: playlistID, client: client)
+            }
+            trackFetchTasks[fetchKey] = task
+        }
+
+        let uris: Set<String>
+        do {
+            uris = try await task.value
+        } catch {
+            trackFetchTasks[fetchKey] = nil
+            throw error
+        }
+        trackFetchTasks[fetchKey] = nil
+
+        if playlistTrackCache.count >= maximumCachedPlaylists, playlistTrackCache[playlistID] == nil {
+            playlistTrackCache.removeAll()
+        }
+        playlistTrackCache[playlistID] = PlaylistTrackCache(snapshotID: playlist.snapshotId, uris: uris)
+        return uris
+    }
+
+    private static func fetchAllTrackURIs(
+        playlistID: String,
+        client: SpotifyAPIClient
+    ) async throws -> Set<String> {
+        var uris = Set<String>()
+        var offset = 0
+        let pageSize = 100
+
+        while offset < 10_000 {
+            let page = try await client.get(
+                SpotifyPlaylistItemsPage.self,
+                "/playlists/\(playlistID)/items",
+                query: [
+                    URLQueryItem(name: "fields", value: "next,items(item(uri),track(uri))"),
+                    URLQueryItem(name: "limit", value: String(pageSize)),
+                    URLQueryItem(name: "offset", value: String(offset))
+                ]
+            )
+
+            let entries = page.items ?? []
+            for entry in entries {
+                if let uri = entry.value?.uri {
+                    uris.insert(uri)
+                }
+            }
+            offset += pageSize
+
+            if page.next == nil || entries.isEmpty {
+                break
+            }
+        }
+
+        return uris
+    }
+
+    // MARK: - Shuffle mode
+
+    /// Re-reads whether Smart Shuffle is on, for example after the island was
+    /// opened or the shuffle button was pressed.
+    func refreshShuffleMode(after delay: Duration = .zero) {
+        guard isConnected else { return }
+
+        shuffleModeTask?.cancel()
+        shuffleModeTask = Task { [weak self] in
+            if delay > .zero {
+                try? await Task.sleep(for: delay)
+            }
+            guard !Task.isCancelled, let self else { return }
+
+            let state = try? await self.client.getIfPresent(SpotifyPlaybackState.self, "/me/player")
+            guard !Task.isCancelled, let state else { return }
+            self.isSmartShuffleOn = state.smartShuffle == true
+        }
+    }
+
+    /// The island can only switch plain shuffle on and off, and either change
+    /// takes Spotify out of Smart Shuffle.
+    func shuffleWasToggledFromIsland() {
+        isSmartShuffleOn = false
+        refreshShuffleMode(after: .milliseconds(1500))
+    }
+
+    // MARK: - Feedback and errors
+
+    private func showFeedback(_ message: String) {
+        feedbackTask?.cancel()
+        feedback = message
+        feedbackTask = Task { [weak self] in
+            try? await Task.sleep(for: .seconds(2))
+            guard !Task.isCancelled else { return }
+            self?.feedback = nil
+        }
+    }
+
+    private func record(_ error: Error) {
+        if error is CancellationError {
+            return
+        }
+        if let urlError = error as? URLError, urlError.code == .cancelled {
+            return
+        }
+        lastError = Self.message(for: error)
+    }
+
+    private static func message(for error: Error) -> String {
+        if let apiError = error as? SpotifyAPIError {
+            return apiError.userMessage
+        }
+        return error.localizedDescription
+    }
+
+    // MARK: - Helpers
+
+    private static func titlesMatch(_ remoteTitle: String?, _ localTitle: String) -> Bool {
+        let local = normalizedTitle(localTitle)
+        guard !local.isEmpty else { return true }
+
+        let remote = normalizedTitle(remoteTitle ?? "")
+        guard !remote.isEmpty else { return false }
+
+        return remote == local || remote.contains(local) || local.contains(remote)
+    }
+
+    private static func normalizedTitle(_ title: String) -> String {
+        title.trimmingCharacters(in: .whitespacesAndNewlines).lowercased()
+    }
+
+    private static func authorizationURL(for pending: PendingAuthorization) -> URL? {
+        let fields = [
+            "client_id": pending.clientID,
+            "response_type": "code",
+            "redirect_uri": redirectURI,
+            "code_challenge_method": "S256",
+            "code_challenge": codeChallenge(for: pending.verifier),
+            "scope": scopes.joined(separator: " "),
+            "state": pending.state
+        ]
+        return URL(string: "https://accounts.spotify.com/authorize?" + SpotifyAPIClient.formEncoded(fields))
+    }
+
+    private static func randomToken(byteCount: Int) -> String {
+        var bytes = [UInt8]()
+        bytes.reserveCapacity(byteCount)
+        for _ in 0..<byteCount {
+            bytes.append(UInt8.random(in: UInt8.min...UInt8.max))
+        }
+        return base64URLEncoded(Data(bytes))
+    }
+
+    private static func codeChallenge(for verifier: String) -> String {
+        let digest = SHA256.hash(data: Data(verifier.utf8))
+        return base64URLEncoded(Data(digest))
+    }
+
+    private static func base64URLEncoded(_ data: Data) -> String {
+        data.base64EncodedString()
+            .replacingOccurrences(of: "+", with: "-")
+            .replacingOccurrences(of: "/", with: "_")
+            .replacingOccurrences(of: "=", with: "")
+    }
+}

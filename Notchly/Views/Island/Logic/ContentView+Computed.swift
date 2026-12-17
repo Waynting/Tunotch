@@ -26,11 +26,41 @@ extension ContentView {
             isMusicModule: usesMusicLayout,
             showChargingPop: showChargingPop,
             isMusicVolumeControlExpanded: showMusicVolumeControl,
+            musicPlaylistSectionHeight: spotifyPlaylistSectionHeight,
             closedHeight: closedHeight,
             islandWidth: effectiveIslandWidth,
             allowsCompactBaseWidth: musicStartUsesIdleWidth,
             idleWidthOverride: configuredIdleIslandWidth
         )
+    }
+
+    /// Fork feature: playlist controls are offered while Spotify is the player.
+    var showsSpotifyPlaylistSection: Bool {
+        spotifyManager.isConnected &&
+            musicManager.currentSource == .spotify &&
+            !spotifyManager.playlists.isEmpty
+    }
+
+    var spotifyPlaylistSectionHeight: CGFloat {
+        guard showsSpotifyPlaylistSection else { return 0 }
+        return spotifyPlaylistPanel == nil
+            ? IslandLayout.musicPlaylistRowHeight
+            : IslandLayout.musicPlaylistPanelHeight
+    }
+
+    var spotifyPanelPlaylists: [SpotifyPlaylist] {
+        switch spotifyPlaylistPanel {
+        case .addTrack:
+            return spotifyManager.editablePlaylists
+        case .browse:
+            return spotifyManager.browsePlaylists
+        case nil:
+            return []
+        }
+    }
+
+    var spotifyTrackAddState: SpotifyTrackAddState {
+        musicManager.currentSource == .spotify ? spotifyManager.trackAddState : .hidden
     }
 
     var activeModuleView: some View {

@@ -140,11 +140,12 @@ extension ContentView {
                     artwork: musicManager.artworkImage,
                     artworkTransitionKey: artworkTransitionKey,
                     title: musicManager.trackTitle,
-                    artist: musicManager.playbackFeedback ?? musicManager.artistName,
+                    artist: spotifyManager.feedback ?? musicManager.playbackFeedback ?? musicManager.artistName,
                     sourceName: musicManager.sourceName,
                     isPlaying: musicManager.isPlaying,
                     isShuffleEnabled: musicManager.isShuffleEnabled,
                     isShuffleControlAvailable: musicManager.isShuffleControlAvailable,
+                    isSmartShuffleEnabled: musicManager.currentSource == .spotify && spotifyManager.isSmartShuffleOn,
                     isLivestream: isLivestream,
                     waveformColor: musicManager.waveformColor,
                     playbackPositionText: formatPlaybackTime(musicManager.playbackPosition / 1000),
@@ -155,6 +156,12 @@ extension ContentView {
                     isVolumeControlExpanded: showMusicVolumeControl,
                     size: layout.musicOpenedSize,
                     playPauseBounce: playPauseBounce,
+                    playlistAddState: showsSpotifyPlaylistSection ? spotifyTrackAddState : .hidden,
+                    showsPlaylistSection: showsSpotifyPlaylistSection,
+                    playlistPanel: spotifyPlaylistPanel,
+                    quickPlaylists: spotifyManager.quickPlaylists,
+                    panelPlaylists: spotifyPanelPlaylists,
+                    activePlaylistID: spotifyManager.activePlaylistID,
                     onPreviewSeek: { progress in
                         musicManager.previewSeek(toProgress: progress)
                     },
@@ -177,6 +184,9 @@ extension ContentView {
                             allowSpotifyAppleScript: settingsManager.enableSpotifyAppleScriptControl,
                             allowAppleMusicAppleScript: settingsManager.enableAppleMusicAppleScriptControl
                         )
+                        if musicManager.currentSource == .spotify {
+                            spotifyManager.shuffleWasToggledFromIsland()
+                        }
                     },
                     onPrevious: {
                         musicManager.previousTrack()
@@ -192,6 +202,29 @@ extension ContentView {
                     },
                     onOpenSourceApp: {
                         musicManager.openCurrentPlayerApp()
+                    },
+                    onAddToPlaylist: {
+                        performHapticFeedback()
+                        handleSpotifyAddButton()
+                    },
+                    onSelectPlaylist: { playlist in
+                        performHapticFeedback()
+                        spotifyManager.play(playlist)
+                        scheduleMusicAutoCloseAfterInteraction()
+                    },
+                    onBrowsePlaylists: {
+                        withAnimation(animation) {
+                            spotifyPlaylistPanel = .browse
+                        }
+                    },
+                    onSelectPanelPlaylist: { playlist in
+                        performHapticFeedback()
+                        handleSpotifyPanelSelection(playlist)
+                    },
+                    onClosePlaylistPanel: {
+                        withAnimation(animation) {
+                            spotifyPlaylistPanel = nil
+                        }
                     }
                 )
                 .offset(y: 20)
@@ -446,6 +479,34 @@ extension ContentView {
         withAnimation(animation) {
             status = .closed
         }
+    }
+
+    /// Adds to the playing playlist when that is possible, otherwise opens the
+    /// list so the user can pick where the track goes.
+    func handleSpotifyAddButton() {
+        switch spotifyTrackAddState {
+        case .canAddToContext:
+            spotifyManager.addCurrentTrackToPlaylist()
+        case .needsPlaylistChoice:
+            withAnimation(animation) {
+                spotifyPlaylistPanel = spotifyPlaylistPanel == .addTrack ? nil : .addTrack
+            }
+        case .hidden, .adding:
+            break
+        }
+    }
+
+    func handleSpotifyPanelSelection(_ playlist: SpotifyPlaylist) {
+        if spotifyPlaylistPanel == .addTrack {
+            spotifyManager.addCurrentTrack(to: playlist)
+        } else {
+            spotifyManager.play(playlist)
+        }
+
+        withAnimation(animation) {
+            spotifyPlaylistPanel = nil
+        }
+        scheduleMusicAutoCloseAfterInteraction()
     }
 
     func scheduleMusicAutoCloseAfterInteraction() {

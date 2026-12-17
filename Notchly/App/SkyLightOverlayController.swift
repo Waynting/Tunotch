@@ -663,7 +663,9 @@ final class SkyLightOverlayController {
     }
 
     private var islandWindowSize: CGSize {
-        CGSize(width: 456, height: 280)
+        // 280 upstream; taller here so the Spotify playlist list fits together
+        // with the volume control.
+        CGSize(width: 456, height: 480)
     }
 
     private func lockScreenPlayerYPosition(for screen: NSScreen) -> CGFloat {
