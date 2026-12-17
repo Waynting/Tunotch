@@ -10,13 +10,13 @@ import Security
 import Darwin
 
 private enum IdentityHelperConstants {
-    static let machServiceName = "xyz.notchly.Notchly.IdentityHelper"
-    static let mainApplicationIdentifier = "xyz.notchly.Notchly"
+    static let machServiceName = "io.github.waynting.Tunotch.IdentityHelper"
+    static let mainApplicationIdentifier = "io.github.waynting.Tunotch"
     static let loginWindowPreferences = URL(
         fileURLWithPath: "/Library/Preferences/com.apple.loginwindow.plist"
     )
     static let stateFile = URL(
-        fileURLWithPath: "/var/db/NotchlyIdentityHelperState.plist"
+        fileURLWithPath: "/var/db/TunotchIdentityHelperState.plist"
     )
     static let hiddenPreferenceKey = "HideUserAvatarAndName"
 }

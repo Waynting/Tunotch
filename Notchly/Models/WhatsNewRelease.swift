@@ -8,7 +8,7 @@
 import Foundation
 
 struct WhatsNewRelease {
-    static let version = "1.2.0"
+    static let version = "1.0.0"
 
     struct Feature: Identifiable {
         let id: String
@@ -24,29 +24,24 @@ struct WhatsNewRelease {
             version: version,
             features: [
                 Feature(
-                    id: "network-status",
-                    title: "Network status at a glance",
-                    description: "See when Wi-Fi connects, disconnects, or becomes unavailable directly in the island."
+                    id: "pin-links",
+                    title: "Your playlists in the notch",
+                    description: "Paste a Spotify share link in Settings to pin a playlist or album, then click it to play."
                 ),
                 Feature(
-                    id: "personal-hotspot",
-                    title: "Personal Hotspot alerts",
-                    description: "Notchly now recognizes Personal Hotspot connections and lets you know when internet access is restored."
+                    id: "add-button",
+                    title: "Know what is already saved",
+                    description: "With your Spotify account connected, a checkmark or a plus shows whether the song is in your playlist."
                 ),
                 Feature(
-                    id: "network-transitions",
-                    title: "Fluid island transitions",
-                    description: "Network alerts open and close through smooth states that stay coordinated with Music and other notifications."
+                    id: "smart-shuffle",
+                    title: "Smart Shuffle indicator",
+                    description: "A sparkle on the shuffle button shows when Spotify is mixing in recommendations."
                 ),
                 Feature(
-                    id: "network-setting",
-                    title: "You're in control",
-                    description: "Enable or disable network status notifications at any time from General Settings."
-                ),
-                Feature(
-                    id: "reliability",
-                    title: "Reliability improvements",
-                    description: "This update reduces unnecessary network activity and improves updates and unlock sound playback."
+                    id: "independent",
+                    title: "A name of its own",
+                    description: "Tunotch is based on Notchly and keeps its battery, Focus, lock screen and AI agent features."
                 )
             ]
         )

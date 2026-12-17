@@ -1,5 +1,5 @@
 #!/bin/zsh
-# Builds this fork and packs it into build/Notchly-Spotify.dmg for a GitHub
+# Builds this fork and packs it into build/Tunotch.dmg for a GitHub
 # release. The app is signed ad hoc and not notarized, so people who download
 # it have to allow it once under System Settings > Privacy & Security.
 set -eu
@@ -19,7 +19,7 @@ xcodebuild \
   OTHER_CFLAGS="\$(inherited) -ffile-prefix-map=$PWD=." \
   build
 
-app=build/release/Build/Products/Release/Notchly.app
+app=build/release/Build/Products/Release/Tunotch.app
 
 stage=$(mktemp -d)
 trap 'rm -rf "$stage"' EXIT
@@ -41,8 +41,8 @@ if grep -rqF "$HOME" "$app"; then
   exit 1
 fi
 
-ditto "$app" "$stage/Notchly.app"
+ditto "$app" "$stage/Tunotch.app"
 cp LICENSE "$stage/LICENSE.txt"
 ln -s /Applications "$stage/Applications"
-hdiutil create -quiet -ov -volname "Notchly Spotify" -srcfolder "$stage" -format UDZO build/Notchly-Spotify.dmg
-print -- "Packed build/Notchly-Spotify.dmg"
+hdiutil create -quiet -ov -volname "Tunotch" -srcfolder "$stage" -format UDZO build/Tunotch.dmg
+print -- "Packed build/Tunotch.dmg"

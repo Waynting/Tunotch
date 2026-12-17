@@ -145,7 +145,7 @@ nonisolated final class SpotifyAuthCallbackServer: @unchecked Sendable {
         }
 
         let body = """
-        <!doctype html><html><head><meta charset="utf-8"><title>Notchly</title></head>\
+        <!doctype html><html><head><meta charset="utf-8"><title>Tunotch</title></head>\
         <body style="font-family:-apple-system,sans-serif;background:#111;color:#eee;\
         display:flex;align-items:center;justify-content:center;height:100vh;margin:0">\
         <p>\(headline)</p></body></html>

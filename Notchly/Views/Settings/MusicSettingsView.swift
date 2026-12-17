@@ -57,7 +57,7 @@ struct MusicSettingsView: View {
 
                     SettingsToggleRow(
                         title: "Spotify Playback Control",
-                        subtitle: "Allow Notchly to control playback and shuffle directly in Spotify.",
+                        subtitle: "Allow Tunotch to control playback and shuffle directly in Spotify.",
                         isOn: $settingsManager.enableSpotifyAppleScriptControl
                     )
                     .disabled(!settingsManager.showMusic)
@@ -67,7 +67,7 @@ struct MusicSettingsView: View {
 
                     SettingsToggleRow(
                         title: "Apple Music Playback Control",
-                        subtitle: "Allow Notchly to control playback and shuffle directly in Apple Music.",
+                        subtitle: "Allow Tunotch to control playback and shuffle directly in Apple Music.",
                         isOn: $settingsManager.enableAppleMusicAppleScriptControl
                     )
                     .disabled(!settingsManager.showMusic)
@@ -75,7 +75,7 @@ struct MusicSettingsView: View {
                 }
             }
 
-            Text("macOS may ask for Automation permission the first time Notchly controls Spotify or Apple Music.")
+            Text("macOS may ask for Automation permission the first time Tunotch controls Spotify or Apple Music.")
                 .font(.system(size: 12))
                 .foregroundStyle(.secondary)
                 .padding(.horizontal, 4)

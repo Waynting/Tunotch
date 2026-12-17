@@ -3,12 +3,12 @@
 <plist version="1.0">
 <dict>
 	<key>Label</key>
-	<string>xyz.notchly.Notchly.IdentityHelper</string>
+	<string>io.github.waynting.Tunotch.IdentityHelper</string>
 	<key>BundleProgram</key>
 	<string>Contents/Resources/NotchlyIdentityHelper</string>
 	<key>MachServices</key>
 	<dict>
-		<key>xyz.notchly.Notchly.IdentityHelper</key>
+		<key>io.github.waynting.Tunotch.IdentityHelper</key>
 		<true/>
 	</dict>
 	<key>ProcessType</key>

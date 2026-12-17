@@ -549,7 +549,7 @@ final class AgentEventManager: ObservableObject {
     private static var eventsDirectoryURL: URL {
         FileManager.default
             .urls(for: .applicationSupportDirectory, in: .userDomainMask)[0]
-            .appendingPathComponent("Notchly", isDirectory: true)
+            .appendingPathComponent("Tunotch", isDirectory: true)
     }
 
     private static var eventsFileURL: URL {

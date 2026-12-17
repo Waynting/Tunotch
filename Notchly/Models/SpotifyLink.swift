@@ -48,6 +48,16 @@ nonisolated struct SpotifyLink: Equatable {
         spotifyID = item.spotifyID
     }
 
+    /// Every distinct link in text that separates them with spaces or newlines,
+    /// as when several items are dragged at once.
+    static func links(in text: String) -> [SpotifyLink] {
+        text.split(whereSeparator: \.isWhitespace).reduce(into: []) { links, part in
+            if let link = SpotifyLink(String(part)), !links.contains(link) {
+                links.append(link)
+            }
+        }
+    }
+
     var webURL: String {
         "https://open.spotify.com/" + kind.rawValue + "/" + spotifyID
     }

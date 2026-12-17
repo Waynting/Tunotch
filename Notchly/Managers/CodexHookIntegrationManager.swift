@@ -53,7 +53,7 @@ final class CodexHookIntegrationManager: ObservableObject {
         [features]
         hooks = true
 
-        # Notchly Codex alerts
+        # Tunotch Codex alerts
         \(hookBlocks)
         """
     }
@@ -116,9 +116,9 @@ final class CodexHookIntegrationManager: ObservableObject {
                 && next?.trimmingCharacters(in: .whitespaces) != handler
             lines.removeSubrange((removeParent ? index - 1 : index)...(index + 2))
         }
-        lines.removeAll { $0 == "# Notchly Codex alerts" }
+        lines.removeAll { $0 == "# Tunotch Codex alerts" }
         while lines.last?.isEmpty == true { lines.removeLast() }
-        return lines.joined(separator: "\n") + "\n\n# Notchly Codex alerts\n" + hookBlocks + "\n"
+        return lines.joined(separator: "\n") + "\n\n# Tunotch Codex alerts\n" + hookBlocks + "\n"
     }
 
     private func containsHookCommand(_ config: String, eventName: String, command: String) -> Bool {
@@ -229,7 +229,7 @@ final class CodexHookIntegrationManager: ObservableObject {
         exit 0 unless exists $types{$action};
         my $event = { source => 'codex', type => $types{$action}, sessionID => $session, turnID => $turn };
         $event->{title} = 'Request failed' if $name eq 'PostModelRequest';
-        my $dir = "$ENV{HOME}/Library/Application Support/Notchly";
+        my $dir = "$ENV{HOME}/Library/Application Support/Tunotch";
         make_path($dir);
         open my $out, '>>', "$dir/agent-events.jsonl" or die $!;
         print $out encode_json($event), "\n";
@@ -248,11 +248,11 @@ final class CodexHookIntegrationManager: ObservableObject {
     private var hookDirectoryURL: URL {
         fileManager
             .urls(for: .applicationSupportDirectory, in: .userDomainMask)[0]
-            .appendingPathComponent("Notchly", isDirectory: true)
+            .appendingPathComponent("Tunotch", isDirectory: true)
             .appendingPathComponent("bin", isDirectory: true)
     }
 
     private var hookScriptURL: URL {
-        hookDirectoryURL.appendingPathComponent("notchly-codex-hook")
+        hookDirectoryURL.appendingPathComponent("tunotch-codex-hook")
     }
 }

@@ -18,7 +18,7 @@ xcodebuild \
   -derivedDataPath build \
   build
 
-app="build/Build/Products/Debug/Notchly.app"
+app="build/Build/Products/Debug/Tunotch.app"
 print -- "Built $app"
 
 if [[ "${1:-}" == "--run" ]]; then

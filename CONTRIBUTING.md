@@ -1,6 +1,6 @@
 # Contributing
 
-Thanks for wanting to improve Notchly. The project is intentionally small, but it touches a few macOS-specific APIs, so clear boundaries help a lot.
+Thanks for wanting to improve Tunotch. It is based on Notchly, and the Xcode project and source folders keep that name. The project is intentionally small, but it touches a few macOS-specific APIs, so clear boundaries help a lot.
 
 ## Local Setup
 

@@ -278,7 +278,7 @@ final class ClaudeHookIntegrationManager: ObservableObject {
 set -eu
 
 event_type="${1:-completed}"
-events_dir="$HOME/Library/Application Support/Notchly"
+events_dir="$HOME/Library/Application Support/Tunotch"
 events_file="$events_dir/agent-events.jsonl"
 
 mkdir -p "$events_dir"
@@ -332,12 +332,12 @@ printf '{"source":"claude","type":"%s","title":"%s","message":"%s","ttl":3}\\n' 
     private var hookDirectoryURL: URL {
         fileManager
             .urls(for: .applicationSupportDirectory, in: .userDomainMask)[0]
-            .appendingPathComponent("Notchly", isDirectory: true)
+            .appendingPathComponent("Tunotch", isDirectory: true)
             .appendingPathComponent("bin", isDirectory: true)
     }
 
     private var hookScriptURL: URL {
-        hookDirectoryURL.appendingPathComponent("notchly-claude-hook")
+        hookDirectoryURL.appendingPathComponent("tunotch-claude-hook")
     }
 }
 

@@ -9,7 +9,7 @@ import Foundation
 import Security
 
 nonisolated enum SpotifyTokenStore {
-    private static let service = "xyz.notchly.Notchly.spotify"
+    private static let service = "io.github.waynting.Tunotch.spotify"
     private static let account = "refresh-token"
 
     private static var baseQuery: [String: Any] {

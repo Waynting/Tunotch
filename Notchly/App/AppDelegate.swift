@@ -9,7 +9,11 @@ import AppKit
 
 @MainActor
 final class AppDelegate: NSObject, NSApplicationDelegate {
-    private let environment = AppEnvironment()
+    // Fork: settings are brought over before anything reads them.
+    private let environment: AppEnvironment = {
+        NotchlySettingsMigration.runIfNeeded()
+        return AppEnvironment()
+    }()
     private var startupTask: Task<Void, Never>?
     private var didValidateSingleInstance = false
 

@@ -39,21 +39,32 @@ struct AboutSettingsView: View {
                     AboutLinkRow(
                         icon: "globe",
                         title: "Website",
-                        subtitle: "Open the Notchly website.",
+                        subtitle: "Open Tunotch on GitHub.",
                         hoverBorderEdge: .top
                     ) {
-                        open("https://notchly.xyz")
+                        open("https://github.com/Waynting/Tunotch")
                     }
 
                     SettingsDivider()
 
                     AboutLinkRow(
-                        icon: "envelope.fill",
-                        title: "Contact",
+                        icon: "exclamationmark.bubble.fill",
+                        title: "Feedback",
                         subtitle: "Send feedback or report an issue.",
                         hoverBorderEdge: .bottom
                     ) {
-                        open("mailto:hello@notchly.app")
+                        open("https://github.com/Waynting/Tunotch/issues")
+                    }
+
+                    SettingsDivider()
+
+                    AboutLinkRow(
+                        icon: "heart.fill",
+                        title: "Based on Notchly",
+                        subtitle: "The open source project Tunotch is built on.",
+                        hoverBorderEdge: .bottom
+                    ) {
+                        open("https://github.com/Notchly/Notchly")
                     }
                 }
             }
@@ -70,7 +81,7 @@ struct AboutSettingsView: View {
                 .shadow(color: .black.opacity(0.18), radius: 12, y: 5)
 
             VStack(spacing: 4) {
-                Text("Notchly")
+                Text("Tunotch")
                     .font(.system(size: 22, weight: .bold))
 
                 Text("Turn your MacBook notch into a useful, interactive space.")

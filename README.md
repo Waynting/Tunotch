@@ -1,36 +1,38 @@
 <p align="center">
-  <img src="Notchly/Resources/Assets.xcassets/AppIcon.appiconset/logo_256x256.png" width="96" height="96" alt="Notchly app icon">
+  <img src="Notchly/Resources/Assets.xcassets/AppIcon.appiconset/logo_256x256.png" width="96" height="96" alt="Tunotch app icon">
 </p>
 
-<h1 align="center">Notchly — Spotify playlists fork</h1>
+<h1 align="center">Tunotch</h1>
 
 <p align="center">
-  A fork of <a href="https://github.com/Notchly/Notchly">Notchly</a> that adds Spotify playlist controls to the MacBook notch.
+  Your playlists in the MacBook notch. Based on <a href="https://github.com/Notchly/Notchly">Notchly</a>.
 </p>
 
 <p align="center">
-  <a href="https://github.com/Waynting/Notchly/releases/latest/download/Notchly-Spotify.dmg"><strong>Download</strong></a>
+  <a href="https://github.com/Waynting/Tunotch/releases/latest/download/Tunotch.dmg"><strong>Download</strong></a>
   ·
-  <a href="https://github.com/Waynting/Notchly/releases">Releases</a>
+  <a href="https://github.com/Waynting/Tunotch/releases">Releases</a>
 </p>
 
-**中文簡介：** [Notchly](https://github.com/Notchly/Notchly) 的 fork，在 MacBook 瀏海的播放器上加了 Spotify 歌單功能。貼上分享連結就能釘選、切換歌單和專輯，不需要 Client ID；想把正在播的歌加入歌單，再填自己的 Client ID。下載 DMG 就能安裝，第一次開啟要到「系統設定 → 隱私權與安全性」按「強制打開」。
+**中文簡介：** 在 MacBook 瀏海直接切換 Spotify 歌單、把正在播的歌加入歌單。改自開源專案 [Notchly](https://github.com/Notchly/Notchly)。貼上分享連結就能釘選、切換歌單和專輯，不需要 Client ID；想把正在播的歌加入歌單，再填自己的 Client ID。下載 DMG 就能安裝，第一次開啟要到「系統設定 → 隱私權與安全性」按「強制打開」。
 
 ## Install
 
 You need an Apple silicon MacBook with a notch and macOS 14.6 or newer.
 
-1. Download [Notchly-Spotify.dmg](https://github.com/Waynting/Notchly/releases/latest/download/Notchly-Spotify.dmg) and open it.
-2. Quit the official Notchly if you use it, then drag Notchly to Applications. This replaces the official app.
-3. Open Notchly. macOS blocks it the first time, because this build is not notarized by Apple. Go to **System Settings → Privacy & Security** and choose **Open Anyway**.
+1. Download [Tunotch.dmg](https://github.com/Waynting/Tunotch/releases/latest/download/Tunotch.dmg) and open it.
+2. Drag Tunotch to Applications. If you also use Notchly, quit it first so the two do not overlap in the notch.
+3. Open Tunotch. macOS blocks it the first time, because this build is not notarized by Apple. Go to **System Settings → Privacy & Security** and choose **Open Anyway**.
+
+Coming from Notchly? Your settings are copied over on first launch. If you connected Spotify, connect it once more.
 
 ### Build from source
 
 Or build it yourself with Xcode 26 or newer:
 
 ```sh
-git clone https://github.com/Waynting/Notchly.git
-cd Notchly
+git clone https://github.com/Waynting/Tunotch.git
+cd Tunotch
 scripts/build-fork.zsh --run
 ```
 
@@ -40,8 +42,8 @@ macOS may ask for permissions again after each rebuild. To avoid that, pick your
 
 No Client ID needed.
 
-1. In Spotify, choose **Share** and copy the link of a public playlist or album.
-2. In Notchly, open **Settings → Now Playing → Spotify in the Island** and paste it.
+1. In Tunotch, open **Settings → Now Playing → Spotify in the Island**.
+2. Drag a public playlist or album there from Spotify. Or copy its link with **Share**, return to the settings page and choose **Pin** next to it.
 3. While Spotify is the active player, expand the island and click a cover to play it. macOS asks for Automation permission the first time.
 
 ## Connect your account (optional)
@@ -71,7 +73,7 @@ To set it up (requires Spotify Premium):
    ```
 
 2. Copy its **Client ID** (not the Client Secret).
-3. In Notchly, open **Settings → Now Playing → Connect Spotify (Optional)**, paste it and choose **Connect Spotify**.
+3. In Tunotch, open **Settings → Now Playing → Connect Spotify (Optional)**, paste it and choose **Connect Spotify**.
 
 Why your own? Spotify limits a personal app to its owner plus five users added by hand, so a shared Client ID would not work.
 
@@ -79,12 +81,11 @@ Why your own? Spotify limits a personal app to its owner plus five users added b
 
 - Without an account, the island does not highlight what is playing and cannot tell you when Spotify fails to play a link.
 - Smart Shuffle can only be switched on in Spotify itself.
-- The sign-in token stays in your keychain. The Spotify features talk only to Spotify, and the fork adds no analytics.
-- Automatic updates are off, because an official update would replace this build. Download new versions from [Releases](https://github.com/Waynting/Notchly/releases).
-- This build shares its settings with the official Notchly, so run only one at a time.
+- The sign-in token stays in your keychain. The Spotify features talk only to Spotify, and the app adds no analytics.
+- There are no automatic updates. Download new versions from [Releases](https://github.com/Waynting/Tunotch/releases).
 
 ## Credits
 
-Everything else comes from [Notchly](https://github.com/Notchly/Notchly) and its contributors. Report Spotify playlist issues here, and anything else [upstream](https://github.com/Notchly/Notchly/issues).
+Tunotch is based on [Notchly](https://github.com/Notchly/Notchly) by the Notchly contributors. The battery, Focus, lock screen and AI agent features come from there. Tunotch is an independent project and is not affiliated with Notchly or Spotify.
 
-[MIT License](LICENSE). Not affiliated with or endorsed by Spotify.
+[MIT License](LICENSE). Report problems in [Issues](https://github.com/Waynting/Tunotch/issues).

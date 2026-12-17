@@ -8,6 +8,7 @@ struct Regression {
         try testWallpaperSnapshots()
         testLockScreenTransitions()
         try testSpotifyLinks()
+        testSettingsMigration()
         let music = "com.apple.Music"
         let safari = "com.apple.Safari"
         let open = PlaybackCommand.open
@@ -45,7 +46,7 @@ struct Regression {
         defer { try? FileManager.default.removeItem(at: temp) }
         let script = temp.appendingPathComponent("hook")
         try hooks.hookScript.write(to: script, atomically: true, encoding: .utf8)
-        let file = temp.appendingPathComponent("Library/Application Support/Notchly/agent-events.jsonl")
+        let file = temp.appendingPathComponent("Library/Application Support/Tunotch/agent-events.jsonl")
         let manager = AgentEventManager(settingsManager: SettingsManager())
         var offset = 0
 

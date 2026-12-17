@@ -28,6 +28,7 @@ struct SpotifySettingsView: View {
     @State private var showsConnectionDetails = false
     @State private var didCopyRedirectURI = false
     @State private var linkText = ""
+    @StateObject private var clipboard = SpotifyClipboardSuggestion()
 
     /// How many library rows are shown before "Show all".
     private let collapsedLibraryCount = 8
@@ -44,6 +45,10 @@ struct SpotifySettingsView: View {
             }
         }
         .frame(maxWidth: .infinity, alignment: .topLeading)
+        .onAppear(perform: clipboard.refresh)
+        .onReceive(NotificationCenter.default.publisher(for: NSApplication.didBecomeActiveNotification)) { _ in
+            clipboard.refresh()
+        }
     }
 
     // MARK: - Account
@@ -216,8 +221,21 @@ struct SpotifySettingsView: View {
 
             SettingsCard {
                 VStack(spacing: 0) {
-                    if let suggestion = pinSuggestion {
-                        suggestionRow(suggestion)
+                    if let copied = clipboardSuggestion {
+                        suggestionRow(copied, title: "Copied link", buttonTitle: "Pin") {
+                            spotifyManager.togglePinned(copied)
+                            clipboard.dismiss()
+                        }
+                        SettingsDivider()
+                    } else if clipboard.needsPasteButton {
+                        clipboardPasteRow
+                        SettingsDivider()
+                    }
+
+                    if let suggestion = pinSuggestion, suggestion.id != clipboardSuggestion?.id {
+                        suggestionRow(suggestion, title: "Now playing", buttonTitle: "Pin Album") {
+                            spotifyManager.togglePinned(suggestion)
+                        }
                         SettingsDivider()
                     }
 
@@ -241,6 +259,11 @@ struct SpotifySettingsView: View {
                     pinLinkRow
                 }
             }
+            .spotifyLinkDrop(isEnabled: !spotifyManager.isPinningLink) { links in
+                Task {
+                    await spotifyManager.pinLinks(links)
+                }
+            }
 
             if let error = spotifyManager.pinLinkError {
                 Text(error)
@@ -258,7 +281,7 @@ struct SpotifySettingsView: View {
             return "Nothing pinned yet. Until you pin something, the island shows " +
                 "the first few playlists from your library."
         }
-        return "Nothing pinned yet. In Spotify, choose Share and copy the link of a playlist or album, then paste it below."
+        return "Nothing pinned yet. Drag a playlist or album here from Spotify, or copy its link with Share and come back."
     }
 
     private var pinnedCaption: String {
@@ -307,12 +330,46 @@ struct SpotifySettingsView: View {
         return album
     }
 
-    private func suggestionRow(_ item: SpotifyQuickItem) -> some View {
+    /// The copied playlist or album, offered when it is not pinned yet.
+    private var clipboardSuggestion: SpotifyQuickItem? {
+        clipboard.item.flatMap { spotifyManager.isPinned($0) ? nil : $0 }
+    }
+
+    /// Shown when macOS restricts clipboard access: the system paste button is
+    /// always allowed to read it.
+    private var clipboardPasteRow: some View {
+        HStack(spacing: 10) {
+            Text("If you copied a Spotify link, paste it to pin it.")
+                .font(.system(size: 12))
+                .foregroundStyle(.secondary)
+
+            Spacer(minLength: 12)
+
+            PasteButton(payloadType: String.self) { texts in
+                let links = SpotifyLink.links(in: texts.joined(separator: "\n"))
+                Task {
+                    if await spotifyManager.pinLinks(links) {
+                        clipboard.dismiss()
+                    }
+                }
+            }
+            .disabled(spotifyManager.isPinningLink)
+        }
+        .padding(.horizontal, 14)
+        .padding(.vertical, 8)
+    }
+
+    private func suggestionRow(
+        _ item: SpotifyQuickItem,
+        title: String,
+        buttonTitle: String,
+        action: @escaping () -> Void
+    ) -> some View {
         HStack(spacing: 10) {
             SpotifyCoverView(item: item, size: 30, cornerRadius: 6)
 
             VStack(alignment: .leading, spacing: 1) {
-                Text("Now playing")
+                Text(title)
                     .font(.system(size: 10, weight: .semibold))
                     .foregroundStyle(.secondary)
 
@@ -323,9 +380,7 @@ struct SpotifySettingsView: View {
 
             Spacer(minLength: 12)
 
-            Button("Pin Album") {
-                spotifyManager.togglePinned(item)
-            }
+            Button(buttonTitle, action: action)
         }
         .padding(.horizontal, 14)
         .padding(.vertical, 8)

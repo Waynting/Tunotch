@@ -53,7 +53,7 @@ struct GeneralSettingsView: View {
 
                     SettingsToggleRow(
                         title: "Launch at Login",
-                        subtitle: "Open Notchly automatically when you sign in.",
+                        subtitle: "Open Tunotch automatically when you sign in.",
                         isOn: $settingsManager.launchAtLogin
                     )
 
@@ -140,11 +140,11 @@ private struct LockScreenProfileSettingsRow: View {
         case .enabled:
             return "Your photo and name are hidden while expanded artwork is visible."
         case .needsApproval:
-            return "Allow Notchly in Login Items to hide your profile during expanded artwork."
+            return "Allow Tunotch in Login Items to hide your profile during expanded artwork."
         case .disabled:
             return "Enable the background helper used only while expanded artwork is visible."
         case .unavailable:
-            return "Move Notchly to Applications before enabling the Lock Screen helper."
+            return "Move Tunotch to Applications before enabling the Lock Screen helper."
         }
     }
 
@@ -433,7 +433,7 @@ private struct AgentHookIntegrationRow<Manager: AgentHookIntegrationManaging>: V
 
             if isPreviewVisible {
                 VStack(alignment: .leading, spacing: 8) {
-                    Text("Notchly only adds local hook commands. They save status events and session identifiers locally, without saving prompts or responses.")
+                    Text("Tunotch only adds local hook commands. They save status events and session identifiers locally, without saving prompts or responses.")
                         .font(.system(size: 12, weight: .medium))
                         .foregroundStyle(.secondary)
                         .fixedSize(horizontal: false, vertical: true)
@@ -516,7 +516,7 @@ private struct DisplayTargetPicker: View {
                     .font(.system(size: 13, weight: .semibold))
                     .foregroundStyle(.primary)
 
-                Text("Choose where Notchly appears.")
+                Text("Choose where Tunotch appears.")
                     .font(.system(size: 12, weight: .medium))
                     .foregroundStyle(.secondary)
             }

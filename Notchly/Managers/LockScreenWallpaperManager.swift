@@ -86,7 +86,7 @@ final class LockScreenWallpaperManager {
 
     func recoverSynchronously() {
         let directory = FileManager.default.urls(for: .applicationSupportDirectory, in: .userDomainMask)[0]
-            .appendingPathComponent("Notchly/LockScreenWallpaper", isDirectory: true)
+            .appendingPathComponent("Tunotch/LockScreenWallpaper", isDirectory: true)
         let recovery = directory.appendingPathComponent("restore.json")
         guard let data = try? Data(contentsOf: recovery) else { return }
 

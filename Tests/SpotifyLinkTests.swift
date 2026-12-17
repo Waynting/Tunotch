@@ -23,6 +23,10 @@ func testSpotifyLinks() throws {
         precondition(SpotifyLink(text) == nil, text)
     }
 
+    let dragged = "https://open.spotify.com/playlist/\(id)?si=a\nspotify:album:\(id) title spotify:playlist:\(id)"
+    precondition(SpotifyLink.links(in: dragged).map(\.kind) == [.playlist, .album])
+    precondition(SpotifyLink.links(in: "").isEmpty)
+
     guard let link = SpotifyLink("spotify:album:\(id)") else { preconditionFailure() }
     let data = Data(#"{"title":"Global Warming","thumbnail_url":"https://example.com/a"}"#.utf8)
     let item = try SpotifyLinkLookup.item(for: link, oEmbed: data)

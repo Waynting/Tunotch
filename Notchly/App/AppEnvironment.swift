@@ -481,7 +481,7 @@ final class FocusManager: ObservableObject {
     // MARK: - DND private API
 
     private var dndClientIdentifier: String {
-        Bundle.main.bundleIdentifier ?? "xyz.notchly.Notchly"
+        Bundle.main.bundleIdentifier ?? "io.github.waynting.Tunotch"
     }
 
     private func installDNDStateServiceListener() {

@@ -211,8 +211,15 @@ final class SpotifyWebAPIManager: ObservableObject {
     /// Pins the playlist or album behind a share link. Works without an account.
     /// Returns whether the item is now pinned.
     func pinLink(_ text: String) async -> Bool {
+        await pinLinks(SpotifyLink(text).map { [$0] } ?? [])
+    }
+
+    /// Pins everything in `links` that can be looked up. Returns whether all of
+    /// them are now pinned; an empty list is reported as an unsupported link.
+    @discardableResult
+    func pinLinks(_ links: [SpotifyLink]) async -> Bool {
         guard !isPinningLink else { return false }
-        guard let link = SpotifyLink(text) else {
+        guard !links.isEmpty else {
             pinLinkError = SpotifyLinkError.unsupportedLink.userMessage
             return false
         }
@@ -221,16 +228,17 @@ final class SpotifyWebAPIManager: ObservableObject {
         pinLinkError = nil
         defer { isPinningLink = false }
 
-        do {
-            let item = try await SpotifyLinkLookup.item(for: link)
-            if !isPinned(item) {
-                pinnedItems.append(item)
+        for link in links {
+            do {
+                let item = try await SpotifyLinkLookup.item(for: link)
+                if !isPinned(item) {
+                    pinnedItems.append(item)
+                }
+            } catch {
+                pinLinkError = (error as? SpotifyLinkError ?? .unavailable).userMessage
             }
-            return true
-        } catch {
-            pinLinkError = (error as? SpotifyLinkError ?? .unavailable).userMessage
-            return false
         }
+        return pinLinkError == nil
     }
 
     func clearPinLinkError() {
