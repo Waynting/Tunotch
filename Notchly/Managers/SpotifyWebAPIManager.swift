@@ -5,7 +5,7 @@
 //  Fork feature: Spotify playlist actions in the expanded island.
 //  - Add the playing track to the playlist it is playing from (the tracks
 //    Smart Shuffle mixes in are not in the playlist yet).
-//  - Start one of the pinned playlists.
+//  - Start one of the pinned playlists or albums.
 //
 //  Playback transport (play/pause/skip) still goes through MusicManager; the
 //  Web API is only called when the track changes or the user taps a control.
@@ -32,12 +32,17 @@ final class SpotifyWebAPIManager: ObservableObject {
         "playlist-read-private",
         "playlist-read-collaborative",
         "playlist-modify-private",
-        "playlist-modify-public"
+        "playlist-modify-public",
+        "user-library-read"
     ]
+    private static let libraryScope = "user-library-read"
 
     private enum DefaultsKey {
         static let clientID = "spotifyClientID"
-        static let pinnedPlaylistIDs = "spotifyPinnedPlaylistIDs"
+        static let pinnedItems = "spotifyPinnedItems"
+        static let grantedScopes = "spotifyGrantedScopes"
+        /// Written by earlier builds of this fork; migrated to `pinnedItems`.
+        static let legacyPinnedPlaylistIDs = "spotifyPinnedPlaylistIDs"
     }
 
     private struct PendingAuthorization {
@@ -66,10 +71,19 @@ final class SpotifyWebAPIManager: ObservableObject {
         }
     }
 
-    /// Playlists shown in the island, in the order they were pinned.
-    @Published var pinnedPlaylistIDs: [String] {
+    /// Playlists and albums shown in the island's quick strip, in order.
+    @Published private(set) var pinnedItems: [SpotifyQuickItem] {
         didSet {
-            UserDefaults.standard.set(pinnedPlaylistIDs, forKey: DefaultsKey.pinnedPlaylistIDs)
+            let data = try? JSONEncoder().encode(pinnedItems)
+            UserDefaults.standard.set(data, forKey: DefaultsKey.pinnedItems)
+        }
+    }
+
+    /// Scopes granted at the last sign-in. Connections made before saved
+    /// albums were supported lack the library scope until the user reconnects.
+    @Published private(set) var grantedScopes: Set<String> {
+        didSet {
+            UserDefaults.standard.set(grantedScopes.sorted(), forKey: DefaultsKey.grantedScopes)
         }
     }
 
@@ -78,8 +92,12 @@ final class SpotifyWebAPIManager: ObservableObject {
     @Published private(set) var accountName: String?
     @Published private(set) var lastError: String?
     @Published private(set) var playlists: [SpotifyPlaylist] = []
+    @Published private(set) var savedAlbums: [SpotifyQuickItem] = []
     @Published private(set) var isLoadingPlaylists = false
-    @Published private(set) var activePlaylistID: String?
+    /// The `SpotifyQuickItem.id` of the playlist or album being played.
+    @Published private(set) var activeItemID: String?
+    /// The album of the playing track, so it can be pinned from Settings.
+    @Published private(set) var nowPlayingAlbum: SpotifyQuickItem?
     @Published private(set) var trackAddState: SpotifyTrackAddState = .hidden
     /// Whether Spotify reports Smart Shuffle as on. Read-only: the Web API can
     /// report this mode but has no way to switch it on.
@@ -104,6 +122,7 @@ final class SpotifyWebAPIManager: ObservableObject {
     private var feedbackTask: Task<Void, Never>?
     private var addTarget: AddTarget?
     private var currentTrackURI: String?
+    private var activePlaylistID: String?
     private var playlistTrackCache: [String: PlaylistTrackCache] = [:]
     private var trackFetchTasks: [String: Task<Set<String>, Error>] = [:]
     private var playlistsLoadedAt = Date.distantPast
@@ -112,8 +131,12 @@ final class SpotifyWebAPIManager: ObservableObject {
     private let maximumCachedPlaylists = 6
 
     private init() {
-        clientID = UserDefaults.standard.string(forKey: DefaultsKey.clientID) ?? ""
-        pinnedPlaylistIDs = UserDefaults.standard.stringArray(forKey: DefaultsKey.pinnedPlaylistIDs) ?? []
+        let defaults = UserDefaults.standard
+        clientID = defaults.string(forKey: DefaultsKey.clientID) ?? ""
+        let storedPinnedItems = defaults.data(forKey: DefaultsKey.pinnedItems)
+            .flatMap { try? JSONDecoder().decode([SpotifyQuickItem].self, from: $0) }
+        pinnedItems = storedPinnedItems ?? []
+        grantedScopes = Set(defaults.stringArray(forKey: DefaultsKey.grantedScopes) ?? [])
         client.clientID = trimmedClientID
         client.onAuthorizationLost = { [weak self] in
             self?.handleAuthorizationLost()
@@ -126,48 +149,93 @@ final class SpotifyWebAPIManager: ObservableObject {
         clientID.trimmingCharacters(in: .whitespacesAndNewlines)
     }
 
-    /// The pinned playlists that still exist in the library, in pin order.
-    private var pinnedPlaylists: [SpotifyPlaylist] {
-        guard !pinnedPlaylistIDs.isEmpty else { return [] }
-
-        var byID: [String: SpotifyPlaylist] = [:]
-        for playlist in playlists where byID[playlist.id] == nil {
-            byID[playlist.id] = playlist
-        }
-
-        return pinnedPlaylistIDs.compactMap { byID[$0] }
+    /// Whether the connection may read the user's saved albums.
+    var canReadLibrary: Bool {
+        grantedScopes.contains(Self.libraryScope)
     }
 
-    /// The playlists in the island's quick strip: the pinned ones, or the first
-    /// few from the library until something is pinned.
-    var quickPlaylists: [SpotifyPlaylist] {
-        let pinned = pinnedPlaylists
-        return pinned.isEmpty ? Array(playlists.prefix(8)) : pinned
+    var playlistItems: [SpotifyQuickItem] {
+        playlists.map { SpotifyQuickItem(playlist: $0) }
     }
 
-    /// Every playlist in the library, pinned ones first.
-    var browsePlaylists: [SpotifyPlaylist] {
-        let pinned = pinnedPlaylists
-        guard !pinned.isEmpty else { return playlists }
+    /// Whether there is anything to offer in the island.
+    var hasQuickItems: Bool {
+        !pinnedItems.isEmpty || !playlists.isEmpty
+    }
 
-        let pinnedIDs = Set(pinned.map(\.id))
-        return pinned + playlists.filter { !pinnedIDs.contains($0.id) }
+    /// The island's quick strip: the pinned items, or the first few playlists
+    /// from the library until something is pinned.
+    var quickItems: [SpotifyQuickItem] {
+        guard pinnedItems.isEmpty else { return pinnedItems }
+        return playlists.prefix(8).map { SpotifyQuickItem(playlist: $0) }
+    }
+
+    /// Everything that can be started: pinned items first, then the remaining
+    /// playlists, then the remaining saved albums.
+    var browseItems: [SpotifyQuickItem] {
+        let pinnedIDs = Set(pinnedItems.map(\.id))
+        let remainingPlaylists = playlistItems.filter { !pinnedIDs.contains($0.id) }
+        let remainingAlbums = savedAlbums.filter { !pinnedIDs.contains($0.id) }
+        return pinnedItems + remainingPlaylists + remainingAlbums
     }
 
     /// The playlists the user can add tracks to, pinned ones first.
-    var editablePlaylists: [SpotifyPlaylist] {
-        browsePlaylists.filter { canEdit($0) }
+    var editablePlaylistItems: [SpotifyQuickItem] {
+        let editable = playlists.filter { canEdit($0) }.map { SpotifyQuickItem(playlist: $0) }
+        let editableIDs = Set(editable.map(\.id))
+        let pinnedFirst = pinnedItems.filter { editableIDs.contains($0.id) }
+        let pinnedIDs = Set(pinnedFirst.map(\.id))
+        return pinnedFirst + editable.filter { !pinnedIDs.contains($0.id) }
     }
 
-    func isPinned(_ playlist: SpotifyPlaylist) -> Bool {
-        pinnedPlaylistIDs.contains(playlist.id)
+    // MARK: - Pinning
+
+    func isPinned(_ item: SpotifyQuickItem) -> Bool {
+        pinnedItems.contains { $0.id == item.id }
     }
 
-    func togglePinned(_ playlist: SpotifyPlaylist) {
-        if let index = pinnedPlaylistIDs.firstIndex(of: playlist.id) {
-            pinnedPlaylistIDs.remove(at: index)
+    func togglePinned(_ item: SpotifyQuickItem) {
+        if let index = pinnedItems.firstIndex(where: { $0.id == item.id }) {
+            pinnedItems.remove(at: index)
         } else {
-            pinnedPlaylistIDs.append(playlist.id)
+            pinnedItems.append(item)
+        }
+    }
+
+    /// Moves a pinned item one place earlier (`offset` -1) or later (+1).
+    func movePinned(_ item: SpotifyQuickItem, by offset: Int) {
+        guard let index = pinnedItems.firstIndex(where: { $0.id == item.id }) else { return }
+        let destination = index + offset
+        guard pinnedItems.indices.contains(destination) else { return }
+        pinnedItems.swapAt(index, destination)
+    }
+
+    /// Keeps the stored copies of pinned items in step with the library:
+    /// names change, and Spotify's playlist image URLs expire within a day.
+    private func refreshPinnedItems() {
+        var fresh: [String: SpotifyQuickItem] = [:]
+        for item in playlistItems + savedAlbums where fresh[item.id] == nil {
+            fresh[item.id] = item
+        }
+
+        var updated = pinnedItems.map { fresh[$0.id] ?? $0 }
+
+        // Earlier builds stored pinned playlists as bare IDs.
+        let defaults = UserDefaults.standard
+        if let legacyIDs = defaults.stringArray(forKey: DefaultsKey.legacyPinnedPlaylistIDs) {
+            if !playlists.isEmpty {
+                for legacyID in legacyIDs {
+                    let itemID = SpotifyQuickItem.identifier(kind: .playlist, spotifyID: legacyID)
+                    if let item = fresh[itemID], !updated.contains(where: { $0.id == itemID }) {
+                        updated.append(item)
+                    }
+                }
+                defaults.removeObject(forKey: DefaultsKey.legacyPinnedPlaylistIDs)
+            }
+        }
+
+        if updated != pinnedItems {
+            pinnedItems = updated
         }
     }
 
@@ -200,7 +268,7 @@ final class SpotifyWebAPIManager: ObservableObject {
 
     private func bootstrap() async {
         await loadProfile()
-        await reloadPlaylists()
+        await reloadLibrary()
         refreshPlaybackContext()
     }
 
@@ -292,7 +360,7 @@ final class SpotifyWebAPIManager: ObservableObject {
 
         do {
             client.clientID = pending.clientID
-            try await client.exchangeAuthorizationCode(
+            grantedScopes = try await client.exchangeAuthorizationCode(
                 code,
                 verifier: pending.verifier,
                 redirectURI: Self.redirectURI
@@ -331,8 +399,11 @@ final class SpotifyWebAPIManager: ObservableObject {
         accountName = nil
         userID = nil
         playlists = []
+        savedAlbums = []
         playlistsLoadedAt = .distantPast
         activePlaylistID = nil
+        activeItemID = nil
+        nowPlayingAlbum = nil
         addTarget = nil
         currentTrackURI = nil
         trackAddState = .hidden
@@ -351,59 +422,113 @@ final class SpotifyWebAPIManager: ObservableObject {
 
     // MARK: - Playlists
 
-    func reloadPlaylists() async {
+    /// Reloads the user's playlists and, when permitted, their saved albums.
+    func reloadLibrary() async {
         guard isConnected, !isLoadingPlaylists else { return }
         isLoadingPlaylists = true
         defer { isLoadingPlaylists = false }
 
         do {
-            var loaded: [SpotifyPlaylist] = []
-            var offset = 0
-            let pageSize = 50
-
-            while offset < 500 {
-                let page = try await client.get(
-                    SpotifyPlaylistPage.self,
-                    "/me/playlists",
-                    query: [
-                        URLQueryItem(name: "limit", value: String(pageSize)),
-                        URLQueryItem(name: "offset", value: String(offset))
-                    ]
-                )
-                let entries = page.items ?? []
-                loaded.append(contentsOf: entries.compactMap(\.value))
-                offset += pageSize
-
-                if page.next == nil || entries.isEmpty {
-                    break
-                }
-            }
-
-            playlists = loaded
+            playlists = try await fetchPlaylists()
             playlistsLoadedAt = Date()
             lastError = nil
         } catch {
             record(error)
         }
+
+        if canReadLibrary {
+            do {
+                savedAlbums = try await fetchSavedAlbums()
+            } catch SpotifyAPIError.http(let status, _) where status == 403 {
+                // The token no longer carries the library scope.
+                savedAlbums = []
+                grantedScopes.remove(Self.libraryScope)
+            } catch {
+                record(error)
+            }
+        } else {
+            savedAlbums = []
+        }
+
+        refreshPinnedItems()
     }
 
-    /// Starts a playlist on the active Spotify device.
-    func play(_ playlist: SpotifyPlaylist) {
+    private func fetchPlaylists() async throws -> [SpotifyPlaylist] {
+        var loaded: [SpotifyPlaylist] = []
+        var offset = 0
+        let pageSize = 50
+
+        while offset < 500 {
+            let page = try await client.get(
+                SpotifyPlaylistPage.self,
+                "/me/playlists",
+                query: [
+                    URLQueryItem(name: "limit", value: String(pageSize)),
+                    URLQueryItem(name: "offset", value: String(offset))
+                ]
+            )
+            let entries = page.items ?? []
+            loaded.append(contentsOf: entries.compactMap(\.value))
+            offset += pageSize
+
+            if page.next == nil || entries.isEmpty {
+                break
+            }
+        }
+
+        return loaded
+    }
+
+    private func fetchSavedAlbums() async throws -> [SpotifyQuickItem] {
+        var loaded: [SpotifyQuickItem] = []
+        var offset = 0
+        let pageSize = 50
+
+        while offset < 500 {
+            let page = try await client.get(
+                SpotifySavedAlbumsPage.self,
+                "/me/albums",
+                query: [
+                    URLQueryItem(name: "limit", value: String(pageSize)),
+                    URLQueryItem(name: "offset", value: String(offset))
+                ]
+            )
+            let entries = page.items ?? []
+            for entry in entries {
+                if let album = entry.value?.album, let item = SpotifyQuickItem(album: album) {
+                    loaded.append(item)
+                }
+            }
+            offset += pageSize
+
+            if page.next == nil || entries.isEmpty {
+                break
+            }
+        }
+
+        return loaded
+    }
+
+    /// Starts a playlist or album on the active Spotify device.
+    func play(_ item: SpotifyQuickItem) {
         guard isConnected else { return }
 
+        let previousActiveItemID = activeItemID
         let previousActivePlaylistID = activePlaylistID
-        activePlaylistID = playlist.id
+        activeItemID = item.id
+        activePlaylistID = item.kind == .playlist ? item.spotifyID : nil
 
         playTask?.cancel()
         playTask = Task { [weak self] in
             guard let self else { return }
 
             do {
-                try await self.startPlayback(of: playlist)
+                try await self.startPlayback(contextURI: item.uri)
                 guard !Task.isCancelled else { return }
-                self.showFeedback("Playing \(playlist.displayName)")
+                self.showFeedback("Playing \(item.name)")
             } catch {
                 guard !Task.isCancelled else { return }
+                self.activeItemID = previousActiveItemID
                 self.activePlaylistID = previousActivePlaylistID
                 self.record(error)
                 self.showFeedback(Self.message(for: error))
@@ -411,8 +536,8 @@ final class SpotifyWebAPIManager: ObservableObject {
         }
     }
 
-    private func startPlayback(of playlist: SpotifyPlaylist) async throws {
-        let body: [String: Any] = ["context_uri": playlist.uri]
+    private func startPlayback(contextURI: String) async throws {
+        let body: [String: Any] = ["context_uri": contextURI]
 
         do {
             try await client.send("PUT", "/me/player/play", json: body)
@@ -466,13 +591,15 @@ final class SpotifyWebAPIManager: ObservableObject {
         guard isConnected, !identity.isEmpty else {
             if identity.isEmpty {
                 activePlaylistID = nil
+                activeItemID = nil
+                nowPlayingAlbum = nil
             }
             return
         }
 
         if Date().timeIntervalSince(playlistsLoadedAt) > playlistsRefreshInterval {
             Task { [weak self] in
-                await self?.reloadPlaylists()
+                await self?.reloadLibrary()
             }
         }
 
@@ -513,6 +640,14 @@ final class SpotifyWebAPIManager: ObservableObject {
 
         let playlistID = state.context?.playlistID
         activePlaylistID = playlistID
+        if let playlistID {
+            activeItemID = SpotifyQuickItem.identifier(kind: .playlist, spotifyID: playlistID)
+        } else if let albumID = state.context?.albumID {
+            activeItemID = SpotifyQuickItem.identifier(kind: .album, spotifyID: albumID)
+        } else {
+            activeItemID = nil
+        }
+        nowPlayingAlbum = state.item?.album.flatMap { SpotifyQuickItem(album: $0) }
 
         // Only catalog tracks can be added to a playlist through the Web API.
         guard trackURI.hasPrefix("spotify:track:"), state.item?.isLocal != true else {
@@ -581,12 +716,13 @@ final class SpotifyWebAPIManager: ObservableObject {
     }
 
     /// Adds the playing track to a playlist the user picked.
-    func addCurrentTrack(to playlist: SpotifyPlaylist) {
+    func addCurrentTrack(to item: SpotifyQuickItem) {
+        guard item.kind == .playlist else { return }
         guard isConnected, trackAddState != .adding, let trackURI = currentTrackURI else { return }
 
         let target = AddTarget(
-            playlistID: playlist.id,
-            playlistName: playlist.displayName,
+            playlistID: item.spotifyID,
+            playlistName: item.name,
             trackURI: trackURI
         )
         let previousState = trackAddState

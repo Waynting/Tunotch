@@ -65,6 +65,83 @@ nonisolated struct SpotifyPlaylist: Decodable, Identifiable, Hashable {
     }
 }
 
+nonisolated struct SpotifyArtist: Decodable, Hashable {
+    let name: String?
+}
+
+nonisolated struct SpotifyAlbum: Decodable, Hashable {
+    let id: String?
+    let name: String?
+    let images: [SpotifyImage]?
+    let artists: [SpotifyArtist]?
+}
+
+/// Something the island can start playing: a playlist or an album.
+/// Pinned items are stored in this form, so the strip can be drawn before the
+/// library has loaded.
+nonisolated struct SpotifyQuickItem: Codable, Identifiable, Hashable {
+    enum Kind: String, Codable {
+        case playlist
+        case album
+    }
+
+    let kind: Kind
+    let spotifyID: String
+    var name: String
+    /// The album's artists. Unused for playlists.
+    var subtitle: String?
+    var imageURL: String?
+
+    var id: String {
+        Self.identifier(kind: kind, spotifyID: spotifyID)
+    }
+
+    var uri: String {
+        "spotify:" + kind.rawValue + ":" + spotifyID
+    }
+
+    var thumbnailURL: URL? {
+        guard let imageURL else { return nil }
+        return URL(string: imageURL)
+    }
+
+    static func identifier(kind: Kind, spotifyID: String) -> String {
+        kind.rawValue + ":" + spotifyID
+    }
+
+    init(playlist: SpotifyPlaylist) {
+        kind = .playlist
+        spotifyID = playlist.id
+        name = playlist.displayName
+        subtitle = nil
+        imageURL = playlist.thumbnailURL?.absoluteString
+    }
+
+    init?(album: SpotifyAlbum) {
+        guard let albumID = album.id, !albumID.isEmpty else { return nil }
+
+        let trimmedName = (album.name ?? "").trimmingCharacters(in: .whitespacesAndNewlines)
+        let artistNames = (album.artists ?? []).compactMap(\.name).filter { !$0.isEmpty }
+        let images = album.images ?? []
+
+        kind = .album
+        spotifyID = albumID
+        name = trimmedName.isEmpty ? "Untitled" : trimmedName
+        subtitle = artistNames.isEmpty ? nil : artistNames.joined(separator: ", ")
+        // Spotify lists images largest first. Prefer the mid-size one for thumbnails.
+        imageURL = images.isEmpty ? nil : (images.count >= 3 ? images[1].url : images[0].url)
+    }
+}
+
+nonisolated struct SpotifySavedAlbumEntry: Decodable {
+    let album: SpotifyAlbum?
+}
+
+nonisolated struct SpotifySavedAlbumsPage: Decodable {
+    let items: [SpotifyLenient<SpotifySavedAlbumEntry>]?
+    let next: String?
+}
+
 /// Decodes to `nil` instead of failing the surrounding page when one element is
 /// `null` or malformed. Spotify returns `null` entries for unavailable items.
 nonisolated struct SpotifyLenient<Value: Decodable>: Decodable {
@@ -114,6 +191,16 @@ nonisolated struct SpotifyPlaybackContext: Decodable {
         }
         return String(parts[index + 1])
     }
+
+    /// The album ID when playback comes from an album, otherwise `nil`.
+    var albumID: String? {
+        guard type == "album", let uri else { return nil }
+        let parts = uri.split(separator: ":")
+        guard let index = parts.lastIndex(of: "album"), index + 1 < parts.count else {
+            return nil
+        }
+        return String(parts[index + 1])
+    }
 }
 
 nonisolated struct SpotifyPlaybackItem: Decodable {
@@ -122,6 +209,7 @@ nonisolated struct SpotifyPlaybackItem: Decodable {
     let isLocal: Bool?
     /// Present when Spotify relinked the track to another market's version.
     let linkedFrom: SpotifyURIReference?
+    let album: SpotifyAlbum?
 }
 
 nonisolated struct SpotifyPlaybackState: Decodable {
@@ -157,6 +245,8 @@ nonisolated struct SpotifyTokenResponse: Decodable {
     let accessToken: String
     let expiresIn: Double?
     let refreshToken: String?
+    /// Space-separated scopes the token was granted.
+    let scope: String?
 }
 
 nonisolated enum SpotifyAPIError: Error, Equatable {

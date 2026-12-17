@@ -2,8 +2,12 @@
 //  SpotifySettingsView.swift
 //  Notchly
 //
-//  Fork feature: connect a Spotify Web API app and choose the playlists that
-//  appear in the island.
+//  Fork feature: connect a Spotify Web API app and choose the playlists and
+//  albums that appear in the island.
+//
+//  The page is laid out in three cards that read top to bottom: the account,
+//  what is pinned, and the library to pin from. Nothing here scrolls on its
+//  own; the surrounding settings page does the scrolling.
 //
 
 import SwiftUI
@@ -12,21 +16,45 @@ import AppKit
 struct SpotifySettingsView: View {
     @ObservedObject var spotifyManager: SpotifyWebAPIManager
 
+    private enum LibraryTab: Hashable {
+        case playlists
+        case albums
+    }
+
+    @State private var libraryTab: LibraryTab = .playlists
+    @State private var searchText = ""
+    @State private var showsEntireLibrary = false
+    @State private var showsConnectionDetails = false
     @State private var didCopyRedirectURI = false
 
+    /// How many library rows are shown before "Show all".
+    private let collapsedLibraryCount = 8
+
     var body: some View {
+        VStack(alignment: .leading, spacing: 22) {
+            accountSection
+
+            if spotifyManager.isConnected {
+                pinnedSection
+                librarySection
+            }
+        }
+        .frame(maxWidth: .infinity, alignment: .topLeading)
+    }
+
+    // MARK: - Account
+
+    private var accountSection: some View {
         VStack(alignment: .leading, spacing: 10) {
-            Text("Spotify Playlists")
-                .font(.system(size: 13, weight: .semibold))
-                .padding(.horizontal, 4)
+            sectionTitle("Spotify")
 
             SettingsCard {
                 VStack(spacing: 0) {
-                    clientIDRow
-                    SettingsDivider()
-                    redirectURIRow
-                    SettingsDivider()
-                    connectionRow
+                    if spotifyManager.isConnected {
+                        connectedRows
+                    } else {
+                        setupRows
+                    }
                 }
             }
 
@@ -37,41 +65,76 @@ struct SpotifySettingsView: View {
                     .padding(.horizontal, 4)
             }
 
-            Text(
-                "Create an app in the Spotify Developer Dashboard, add the redirect URI above to it, " +
-                "then paste its Client ID here. Spotify Premium is required. " +
-                "Once connected, the island can add the playing track to its playlist and switch playlists."
-            )
-            .font(.system(size: 12))
-            .foregroundStyle(.secondary)
-            .padding(.horizontal, 4)
-
-            if spotifyManager.isConnected {
-                pinnedPlaylistsSection
-                    .padding(.top, 12)
+            if !spotifyManager.isConnected {
+                caption(
+                    "Spotify Premium is required. Once connected, the island can add the playing track " +
+                    "to a playlist and switch between your pinned playlists and albums."
+                )
             }
         }
-        .frame(maxWidth: .infinity, alignment: .topLeading)
     }
 
-    // MARK: - Connection
-
-    private var clientIDRow: some View {
+    @ViewBuilder
+    private var connectedRows: some View {
         HStack(spacing: 12) {
-            rowLabel(
-                title: "Client ID",
-                subtitle: "From your app in the Spotify Developer Dashboard."
-            )
+            Image(systemName: "checkmark.circle.fill")
+                .font(.system(size: 15))
+                .foregroundStyle(.green)
+
+            rowLabel(title: connectedTitle, subtitle: "The island shows playlist controls while Spotify is playing.")
 
             Spacer(minLength: 16)
 
-            TextField("Client ID", text: $spotifyManager.clientID)
-                .textFieldStyle(.roundedBorder)
-                .font(.system(size: 12, design: .monospaced))
-                .frame(width: 260)
-                .disabled(spotifyManager.isConnected || spotifyManager.isConnecting)
+            Button("Disconnect") {
+                spotifyManager.disconnect()
+            }
+        }
+        .padding(.horizontal, 14)
+        .padding(.vertical, 10)
 
-            Button("Dashboard") {
+        SettingsDivider()
+
+        Button {
+            showsConnectionDetails.toggle()
+        } label: {
+            HStack(spacing: 8) {
+                Image(systemName: showsConnectionDetails ? "chevron.down" : "chevron.right")
+                    .font(.system(size: 10, weight: .semibold))
+                    .foregroundStyle(.secondary)
+                    .frame(width: 12)
+
+                Text("Connection details")
+                    .font(.system(size: 12, weight: .medium))
+                    .foregroundStyle(.secondary)
+
+                Spacer()
+            }
+            .padding(.horizontal, 14)
+            .padding(.vertical, 9)
+            .contentShape(Rectangle())
+        }
+        .buttonStyle(.plain)
+
+        if showsConnectionDetails {
+            SettingsDivider()
+            detailRow(title: "Client ID", value: spotifyManager.trimmedClientID)
+            SettingsDivider()
+            redirectURIContent(title: "Redirect URI")
+                .padding(.horizontal, 14)
+                .padding(.vertical, 10)
+        }
+    }
+
+    @ViewBuilder
+    private var setupRows: some View {
+        HStack(spacing: 12) {
+            stepBadge(1)
+            rowLabel(
+                title: "Create a Spotify app",
+                subtitle: "In the Spotify Developer Dashboard, signed in with your Premium account."
+            )
+            Spacer(minLength: 16)
+            Button("Open Dashboard") {
                 if let url = URL(string: SpotifyWebAPIManager.dashboardURL) {
                     NSWorkspace.shared.open(url)
                 }
@@ -79,48 +142,54 @@ struct SpotifySettingsView: View {
         }
         .padding(.horizontal, 14)
         .padding(.vertical, 10)
-    }
 
-    private var redirectURIRow: some View {
+        SettingsDivider()
+
         HStack(spacing: 12) {
-            rowLabel(
-                title: "Redirect URI",
-                subtitle: SpotifyWebAPIManager.redirectURI
-            )
-
-            Spacer(minLength: 16)
-
-            Button(didCopyRedirectURI ? "Copied" : "Copy") {
-                NSPasteboard.general.clearContents()
-                NSPasteboard.general.setString(SpotifyWebAPIManager.redirectURI, forType: .string)
-                didCopyRedirectURI = true
-            }
+            stepBadge(2)
+            redirectURIContent(title: "Add this Redirect URI to the app")
         }
         .padding(.horizontal, 14)
         .padding(.vertical, 10)
-    }
 
-    private var connectionRow: some View {
+        SettingsDivider()
+
         HStack(spacing: 12) {
-            rowLabel(title: "Account", subtitle: connectionSubtitle)
-
+            stepBadge(3)
+            rowLabel(title: "Paste the app's Client ID", subtitle: "Found under Settings in your Spotify app.")
             Spacer(minLength: 16)
+            TextField("Client ID", text: $spotifyManager.clientID)
+                .textFieldStyle(.roundedBorder)
+                .font(.system(size: 12, design: .monospaced))
+                .frame(width: 250)
+                .disabled(spotifyManager.isConnecting)
+        }
+        .padding(.horizontal, 14)
+        .padding(.vertical, 10)
 
-            if spotifyManager.isConnected {
-                Button("Disconnect") {
-                    spotifyManager.disconnect()
-                }
-            } else if spotifyManager.isConnecting {
+        SettingsDivider()
+
+        HStack(spacing: 12) {
+            if spotifyManager.isConnecting {
                 ProgressView()
                     .controlSize(.small)
+
+                Text("Finish signing in from your browser.")
+                    .font(.system(size: 12, weight: .medium))
+                    .foregroundStyle(.secondary)
+
+                Spacer()
 
                 Button("Cancel") {
                     spotifyManager.cancelConnect()
                 }
             } else {
+                Spacer()
+
                 Button("Connect Spotify") {
                     spotifyManager.connect()
                 }
+                .buttonStyle(.borderedProminent)
                 .disabled(spotifyManager.trimmedClientID.isEmpty)
             }
         }
@@ -128,26 +197,114 @@ struct SpotifySettingsView: View {
         .padding(.vertical, 10)
     }
 
-    private var connectionSubtitle: String {
-        if spotifyManager.isConnected {
-            if let accountName = spotifyManager.accountName, !accountName.isEmpty {
-                return "Connected as \(accountName)."
-            }
-            return "Connected."
+    private var connectedTitle: String {
+        if let accountName = spotifyManager.accountName, !accountName.isEmpty {
+            return "Connected as \(accountName)"
         }
-        if spotifyManager.isConnecting {
-            return "Finish signing in from your browser."
-        }
-        return "Not connected."
+        return "Connected"
     }
 
-    // MARK: - Pinned playlists
+    // MARK: - Pinned
 
-    private var pinnedPlaylistsSection: some View {
+    private var pinnedSection: some View {
         VStack(alignment: .leading, spacing: 10) {
-            HStack {
-                Text("Playlists in the Island")
-                    .font(.system(size: 13, weight: .semibold))
+            sectionTitle("In the Island")
+
+            SettingsCard {
+                VStack(spacing: 0) {
+                    if let suggestion = pinSuggestion {
+                        suggestionRow(suggestion)
+                        SettingsDivider()
+                    }
+
+                    if spotifyManager.pinnedItems.isEmpty {
+                        Text(
+                            "Nothing pinned yet. Until you pin something, the island shows " +
+                            "the first few playlists from your library."
+                        )
+                            .font(.system(size: 12))
+                            .foregroundStyle(.secondary)
+                            .frame(maxWidth: .infinity, alignment: .leading)
+                            .padding(.horizontal, 14)
+                            .padding(.vertical, 12)
+                    } else {
+                        ForEach(Array(spotifyManager.pinnedItems.enumerated()), id: \.element.id) { index, item in
+                            if index > 0 {
+                                SettingsDivider()
+                            }
+                            pinnedRow(item, index: index)
+                        }
+                    }
+                }
+            }
+
+            caption("These appear under the playback controls, left to right in this order.")
+        }
+    }
+
+    /// The album of the playing track, offered when it is not pinned yet.
+    private var pinSuggestion: SpotifyQuickItem? {
+        guard let album = spotifyManager.nowPlayingAlbum, !spotifyManager.isPinned(album) else {
+            return nil
+        }
+        return album
+    }
+
+    private func suggestionRow(_ item: SpotifyQuickItem) -> some View {
+        HStack(spacing: 10) {
+            SpotifyCoverView(item: item, size: 30, cornerRadius: 6)
+
+            VStack(alignment: .leading, spacing: 1) {
+                Text("Now playing")
+                    .font(.system(size: 10, weight: .semibold))
+                    .foregroundStyle(.secondary)
+
+                Text(item.name)
+                    .font(.system(size: 13, weight: .medium))
+                    .lineLimit(1)
+            }
+
+            Spacer(minLength: 12)
+
+            Button("Pin Album") {
+                spotifyManager.togglePinned(item)
+            }
+        }
+        .padding(.horizontal, 14)
+        .padding(.vertical, 8)
+    }
+
+    private func pinnedRow(_ item: SpotifyQuickItem, index: Int) -> some View {
+        let isFirst = index == 0
+        let isLast = index == spotifyManager.pinnedItems.count - 1
+
+        return HStack(spacing: 10) {
+            SpotifyCoverView(item: item, size: 30, cornerRadius: 6)
+
+            itemLabel(item)
+
+            Spacer(minLength: 12)
+
+            iconButton("chevron.up", help: "Move earlier", isDisabled: isFirst) {
+                spotifyManager.movePinned(item, by: -1)
+            }
+            iconButton("chevron.down", help: "Move later", isDisabled: isLast) {
+                spotifyManager.movePinned(item, by: 1)
+            }
+            iconButton("xmark", help: "Unpin", isDisabled: false) {
+                spotifyManager.togglePinned(item)
+            }
+        }
+        .padding(.horizontal, 14)
+        .padding(.vertical, 7)
+    }
+
+    // MARK: - Library
+
+    private var librarySection: some View {
+        VStack(alignment: .leading, spacing: 10) {
+            HStack(spacing: 10) {
+                sectionTitle("Your Library")
 
                 Spacer()
 
@@ -158,73 +315,166 @@ struct SpotifySettingsView: View {
 
                 Button("Refresh") {
                     Task {
-                        await spotifyManager.reloadPlaylists()
+                        await spotifyManager.reloadLibrary()
                     }
                 }
                 .disabled(spotifyManager.isLoadingPlaylists)
             }
-            .padding(.horizontal, 4)
 
-            SettingsCard {
-                if spotifyManager.playlists.isEmpty {
-                    Text(spotifyManager.isLoadingPlaylists ? "Loading playlists…" : "No playlists found.")
-                        .font(.system(size: 12))
-                        .foregroundStyle(.secondary)
-                        .padding(.horizontal, 14)
-                        .padding(.vertical, 12)
-                } else {
-                    ScrollView {
-                        LazyVStack(spacing: 0) {
-                            ForEach(spotifyManager.playlists) { playlist in
-                                playlistRow(playlist)
-                            }
-                        }
-                    }
-                    .frame(maxHeight: 280)
+            HStack(spacing: 10) {
+                Picker("", selection: $libraryTab) {
+                    Text("Playlists").tag(LibraryTab.playlists)
+                    Text("Albums").tag(LibraryTab.albums)
                 }
+                .pickerStyle(.segmented)
+                .labelsHidden()
+                .frame(width: 190)
+
+                TextField("Search", text: $searchText)
+                    .textFieldStyle(.roundedBorder)
             }
 
-            Text(
-                "Pinned playlists appear in the expanded island in the order you pin them. " +
-                "With nothing pinned, the first few playlists from your library are shown."
-            )
-            .font(.system(size: 12))
-            .foregroundStyle(.secondary)
-            .padding(.horizontal, 4)
+            SettingsCard {
+                VStack(spacing: 0) {
+                    libraryRows
+                }
+            }
+        }
+        .onChange(of: libraryTab) { _, _ in
+            showsEntireLibrary = false
         }
     }
 
-    private func playlistRow(_ playlist: SpotifyPlaylist) -> some View {
-        let isPinned = spotifyManager.isPinned(playlist)
-
-        return Button {
-            spotifyManager.togglePinned(playlist)
-        } label: {
-            HStack(spacing: 10) {
-                Image(systemName: isPinned ? "pin.fill" : "pin")
-                    .font(.system(size: 12, weight: .semibold))
-                    .foregroundStyle(isPinned ? Color.accentColor : Color.secondary)
-                    .frame(width: 18)
-
-                Text(playlist.displayName)
-                    .font(.system(size: 13, weight: isPinned ? .semibold : .regular))
-                    .foregroundStyle(.primary)
-                    .lineLimit(1)
-
-                Spacer(minLength: 12)
-
-                if let owner = playlist.owner?.displayName, !owner.isEmpty {
-                    Text(owner)
-                        .font(.system(size: 11))
-                        .foregroundStyle(.secondary)
-                        .lineLimit(1)
+    @ViewBuilder
+    private var libraryRows: some View {
+        if libraryTab == .albums && !spotifyManager.canReadLibrary {
+            HStack(spacing: 12) {
+                rowLabel(
+                    title: "Allow access to your saved albums",
+                    subtitle: "This connection was made before albums were supported. Sign in once more to list them."
+                )
+                Spacer(minLength: 16)
+                Button("Allow Access") {
+                    spotifyManager.connect()
                 }
+                .disabled(spotifyManager.isConnecting)
             }
             .padding(.horizontal, 14)
-            .padding(.vertical, 8)
-            .contentShape(Rectangle())
+            .padding(.vertical, 10)
+        } else if filteredLibrary.isEmpty {
+            Text(emptyLibraryText)
+                .font(.system(size: 12))
+                .foregroundStyle(.secondary)
+                .frame(maxWidth: .infinity, alignment: .leading)
+                .padding(.horizontal, 14)
+                .padding(.vertical, 12)
+        } else {
+            ForEach(Array(visibleLibrary.enumerated()), id: \.element.id) { index, item in
+                if index > 0 {
+                    SettingsDivider()
+                }
+                libraryRow(item)
+            }
+
+            if hiddenLibraryCount > 0 {
+                SettingsDivider()
+
+                Button {
+                    showsEntireLibrary = true
+                } label: {
+                    Text("Show all \(filteredLibrary.count)")
+                        .font(.system(size: 12, weight: .medium))
+                        .frame(maxWidth: .infinity)
+                        .padding(.vertical, 9)
+                        .contentShape(Rectangle())
+                }
+                .buttonStyle(.plain)
+                .foregroundStyle(Color.accentColor)
+            }
         }
-        .buttonStyle(.plain)
+    }
+
+    private var library: [SpotifyQuickItem] {
+        libraryTab == .playlists ? spotifyManager.playlistItems : spotifyManager.savedAlbums
+    }
+
+    private var trimmedSearchText: String {
+        searchText.trimmingCharacters(in: .whitespacesAndNewlines)
+    }
+
+    private var filteredLibrary: [SpotifyQuickItem] {
+        let query = trimmedSearchText
+        guard !query.isEmpty else { return library }
+
+        return library.filter { item in
+            item.name.localizedCaseInsensitiveContains(query) ||
+                (item.subtitle ?? "").localizedCaseInsensitiveContains(query)
+        }
+    }
+
+    /// Searching already narrows the list, so only the unfiltered library is collapsed.
+    private var visibleLibrary: [SpotifyQuickItem] {
+        if showsEntireLibrary || !trimmedSearchText.isEmpty {
+            return filteredLibrary
+        }
+        return Array(filteredLibrary.prefix(collapsedLibraryCount))
+    }
+
+    private var hiddenLibraryCount: Int {
+        filteredLibrary.count - visibleLibrary.count
+    }
+
+    private var emptyLibraryText: String {
+        if spotifyManager.isLoadingPlaylists {
+            return "Loading…"
+        }
+        if !trimmedSearchText.isEmpty {
+            return "No matches."
+        }
+        return libraryTab == .playlists ? "No playlists found." : "No saved albums found."
+    }
+
+    private func libraryRow(_ item: SpotifyQuickItem) -> some View {
+        let isPinned = spotifyManager.isPinned(item)
+
+        return HStack(spacing: 10) {
+            SpotifyCoverView(item: item, size: 30, cornerRadius: 6)
+
+            itemLabel(item)
+
+            Spacer(minLength: 12)
+
+            Button(isPinned ? "Pinned" : "Pin") {
+                spotifyManager.togglePinned(item)
+            }
+            .foregroundStyle(isPinned ? Color.secondary : Color.primary)
+            .help(isPinned ? "Remove from the island" : "Show in the island")
+        }
+        .padding(.horizontal, 14)
+        .padding(.vertical, 7)
+    }
+
+    // MARK: - Shared pieces
+
+    private func sectionTitle(_ title: String) -> some View {
+        Text(title)
+            .font(.system(size: 13, weight: .semibold))
+            .padding(.horizontal, 4)
+    }
+
+    private func caption(_ text: String) -> some View {
+        Text(text)
+            .font(.system(size: 12))
+            .foregroundStyle(.secondary)
+            .padding(.horizontal, 4)
+    }
+
+    private func stepBadge(_ number: Int) -> some View {
+        Text("\(number)")
+            .font(.system(size: 11, weight: .bold))
+            .foregroundStyle(.secondary)
+            .frame(width: 20, height: 20)
+            .background(Circle().fill(.white.opacity(0.1)))
     }
 
     private func rowLabel(title: String, subtitle: String) -> some View {
@@ -237,7 +487,85 @@ struct SpotifySettingsView: View {
                 .font(.system(size: 12, weight: .medium))
                 .foregroundStyle(.secondary)
                 .lineLimit(2)
+        }
+    }
+
+    private func itemLabel(_ item: SpotifyQuickItem) -> some View {
+        VStack(alignment: .leading, spacing: 1) {
+            Text(item.name)
+                .font(.system(size: 13, weight: .medium))
+                .foregroundStyle(.primary)
+                .lineLimit(1)
+
+            Text(itemDetail(item))
+                .font(.system(size: 11))
+                .foregroundStyle(.secondary)
+                .lineLimit(1)
+        }
+    }
+
+    private func itemDetail(_ item: SpotifyQuickItem) -> String {
+        guard item.kind == .album else { return "Playlist" }
+        guard let artist = item.subtitle, !artist.isEmpty else { return "Album" }
+        return "Album · " + artist
+    }
+
+    private func detailRow(title: String, value: String) -> some View {
+        HStack(spacing: 12) {
+            Text(title)
+                .font(.system(size: 12, weight: .medium))
+                .foregroundStyle(.secondary)
+
+            Spacer(minLength: 16)
+
+            Text(value)
+                .font(.system(size: 12, design: .monospaced))
+                .foregroundStyle(.primary)
+                .lineLimit(1)
                 .textSelection(.enabled)
         }
+        .padding(.horizontal, 14)
+        .padding(.vertical, 9)
+    }
+
+    private func redirectURIContent(title: String) -> some View {
+        HStack(spacing: 12) {
+            VStack(alignment: .leading, spacing: 2) {
+                Text(title)
+                    .font(.system(size: 13, weight: .semibold))
+                    .foregroundStyle(.primary)
+
+                Text(SpotifyWebAPIManager.redirectURI)
+                    .font(.system(size: 12, design: .monospaced))
+                    .foregroundStyle(.secondary)
+                    .lineLimit(1)
+                    .textSelection(.enabled)
+            }
+
+            Spacer(minLength: 16)
+
+            Button(didCopyRedirectURI ? "Copied" : "Copy") {
+                NSPasteboard.general.clearContents()
+                NSPasteboard.general.setString(SpotifyWebAPIManager.redirectURI, forType: .string)
+                didCopyRedirectURI = true
+            }
+        }
+    }
+
+    private func iconButton(
+        _ systemName: String,
+        help: String,
+        isDisabled: Bool,
+        action: @escaping () -> Void
+    ) -> some View {
+        Button(action: action) {
+            Image(systemName: systemName)
+                .font(.system(size: 11, weight: .semibold))
+                .frame(width: 24, height: 24)
+                .contentShape(Rectangle())
+        }
+        .buttonStyle(.borderless)
+        .disabled(isDisabled)
+        .help(help)
     }
 }

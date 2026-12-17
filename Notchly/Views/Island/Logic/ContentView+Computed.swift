@@ -38,7 +38,7 @@ extension ContentView {
     var showsSpotifyPlaylistSection: Bool {
         spotifyManager.isConnected &&
             musicManager.currentSource == .spotify &&
-            !spotifyManager.playlists.isEmpty
+            spotifyManager.hasQuickItems
     }
 
     var spotifyPlaylistSectionHeight: CGFloat {
@@ -48,12 +48,12 @@ extension ContentView {
             : IslandLayout.musicPlaylistPanelHeight
     }
 
-    var spotifyPanelPlaylists: [SpotifyPlaylist] {
+    var spotifyPanelItems: [SpotifyQuickItem] {
         switch spotifyPlaylistPanel {
         case .addTrack:
-            return spotifyManager.editablePlaylists
+            return spotifyManager.editablePlaylistItems
         case .browse:
-            return spotifyManager.browsePlaylists
+            return spotifyManager.browseItems
         case nil:
             return []
         }

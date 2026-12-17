@@ -159,9 +159,9 @@ extension ContentView {
                     playlistAddState: showsSpotifyPlaylistSection ? spotifyTrackAddState : .hidden,
                     showsPlaylistSection: showsSpotifyPlaylistSection,
                     playlistPanel: spotifyPlaylistPanel,
-                    quickPlaylists: spotifyManager.quickPlaylists,
-                    panelPlaylists: spotifyPanelPlaylists,
-                    activePlaylistID: spotifyManager.activePlaylistID,
+                    quickItems: spotifyManager.quickItems,
+                    panelItems: spotifyPanelItems,
+                    activeItemID: spotifyManager.activeItemID,
                     onPreviewSeek: { progress in
                         musicManager.previewSeek(toProgress: progress)
                     },
@@ -207,9 +207,9 @@ extension ContentView {
                         performHapticFeedback()
                         handleSpotifyAddButton()
                     },
-                    onSelectPlaylist: { playlist in
+                    onSelectPlaylist: { item in
                         performHapticFeedback()
-                        spotifyManager.play(playlist)
+                        spotifyManager.play(item)
                         scheduleMusicAutoCloseAfterInteraction()
                     },
                     onBrowsePlaylists: {
@@ -217,9 +217,9 @@ extension ContentView {
                             spotifyPlaylistPanel = .browse
                         }
                     },
-                    onSelectPanelPlaylist: { playlist in
+                    onSelectPanelPlaylist: { item in
                         performHapticFeedback()
-                        handleSpotifyPanelSelection(playlist)
+                        handleSpotifyPanelSelection(item)
                     },
                     onClosePlaylistPanel: {
                         withAnimation(animation) {
@@ -496,11 +496,11 @@ extension ContentView {
         }
     }
 
-    func handleSpotifyPanelSelection(_ playlist: SpotifyPlaylist) {
+    func handleSpotifyPanelSelection(_ item: SpotifyQuickItem) {
         if spotifyPlaylistPanel == .addTrack {
-            spotifyManager.addCurrentTrack(to: playlist)
+            spotifyManager.addCurrentTrack(to: item)
         } else {
-            spotifyManager.play(playlist)
+            spotifyManager.play(item)
         }
 
         withAnimation(animation) {

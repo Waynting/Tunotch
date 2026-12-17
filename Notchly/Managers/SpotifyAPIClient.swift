@@ -55,7 +55,13 @@ final class SpotifyAPIClient {
         SpotifyTokenStore.delete()
     }
 
-    func exchangeAuthorizationCode(_ code: String, verifier: String, redirectURI: String) async throws {
+    /// Redeems the authorization code and returns the scopes that were granted.
+    @discardableResult
+    func exchangeAuthorizationCode(
+        _ code: String,
+        verifier: String,
+        redirectURI: String
+    ) async throws -> Set<String> {
         let response = try await requestToken([
             "grant_type": "authorization_code",
             "code": code,
@@ -69,6 +75,7 @@ final class SpotifyAPIClient {
         }
 
         install(response)
+        return Set((response.scope ?? "").split(separator: " ").map(String.init))
     }
 
     private func storedRefreshToken() -> String? {

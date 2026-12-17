@@ -31,9 +31,9 @@ struct ExpandedMusicView: View {
     let playlistAddState: SpotifyTrackAddState
     let showsPlaylistSection: Bool
     let playlistPanel: SpotifyPlaylistPanelMode?
-    let quickPlaylists: [SpotifyPlaylist]
-    let panelPlaylists: [SpotifyPlaylist]
-    let activePlaylistID: String?
+    let quickItems: [SpotifyQuickItem]
+    let panelItems: [SpotifyQuickItem]
+    let activeItemID: String?
 
     let onPreviewSeek: (CGFloat) -> Void
     let onSeek: (CGFloat) -> Void
@@ -46,9 +46,9 @@ struct ExpandedMusicView: View {
     let onNext: () -> Void
     let onOpenSourceApp: () -> Void
     let onAddToPlaylist: () -> Void
-    let onSelectPlaylist: (SpotifyPlaylist) -> Void
+    let onSelectPlaylist: (SpotifyQuickItem) -> Void
     let onBrowsePlaylists: () -> Void
-    let onSelectPanelPlaylist: (SpotifyPlaylist) -> Void
+    let onSelectPanelPlaylist: (SpotifyQuickItem) -> Void
     let onClosePlaylistPanel: () -> Void
 
     private var displayVolume: Double {
@@ -267,8 +267,8 @@ struct ExpandedMusicView: View {
                 if let playlistPanel {
                     SpotifyPlaylistPanel(
                         mode: playlistPanel,
-                        playlists: panelPlaylists,
-                        activePlaylistID: activePlaylistID,
+                        items: panelItems,
+                        activeItemID: activeItemID,
                         accentColor: waveformColor,
                         onSelect: onSelectPanelPlaylist,
                         onClose: onClosePlaylistPanel
@@ -276,8 +276,8 @@ struct ExpandedMusicView: View {
                     .transition(.opacity)
                 } else {
                     SpotifyPlaylistRow(
-                        playlists: quickPlaylists,
-                        activePlaylistID: activePlaylistID,
+                        items: quickItems,
+                        activeItemID: activeItemID,
                         accentColor: waveformColor,
                         onSelect: onSelectPlaylist,
                         onBrowse: onBrowsePlaylists

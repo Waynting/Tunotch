@@ -34,13 +34,13 @@ struct SpotifyAddToPlaylistButton: View {
     }
 }
 
-/// The quick strip: an "All" button followed by the pinned playlists.
-/// Tapping a playlist starts it.
+/// The quick strip: an "All" button followed by the pinned playlists and
+/// albums. Tapping one starts it.
 struct SpotifyPlaylistRow: View {
-    let playlists: [SpotifyPlaylist]
-    let activePlaylistID: String?
+    let items: [SpotifyQuickItem]
+    let activeItemID: String?
     let accentColor: Color
-    let onSelect: (SpotifyPlaylist) -> Void
+    let onSelect: (SpotifyQuickItem) -> Void
     let onBrowse: () -> Void
 
     var body: some View {
@@ -69,13 +69,13 @@ struct SpotifyPlaylistRow: View {
 
             ScrollView(.horizontal, showsIndicators: false) {
                 HStack(alignment: .top, spacing: 5) {
-                    ForEach(playlists) { playlist in
+                    ForEach(items) { item in
                         Button {
-                            onSelect(playlist)
+                            onSelect(item)
                         } label: {
                             SpotifyPlaylistTile(
-                                playlist: playlist,
-                                isActive: playlist.id == activePlaylistID,
+                                item: item,
+                                isActive: item.id == activeItemID,
                                 accentColor: accentColor
                             )
                         }
@@ -89,22 +89,22 @@ struct SpotifyPlaylistRow: View {
     }
 }
 
-/// The full, scrollable playlist list. Used both to start a playlist and to
+/// The full, scrollable list. Used both to start a playlist or album and to
 /// pick the playlist the playing track is added to.
 struct SpotifyPlaylistPanel: View {
     let mode: SpotifyPlaylistPanelMode
-    let playlists: [SpotifyPlaylist]
-    let activePlaylistID: String?
+    let items: [SpotifyQuickItem]
+    let activeItemID: String?
     let accentColor: Color
-    let onSelect: (SpotifyPlaylist) -> Void
+    let onSelect: (SpotifyQuickItem) -> Void
     let onClose: () -> Void
 
     private var title: String {
-        mode == .addTrack ? "Add to playlist" : "Playlists"
+        mode == .addTrack ? "Add to playlist" : "Library"
     }
 
     private var emptyText: String {
-        mode == .addTrack ? "No playlists you can add to." : "No playlists."
+        mode == .addTrack ? "No playlists you can add to." : "Nothing in your library yet."
     }
 
     var body: some View {
@@ -126,7 +126,7 @@ struct SpotifyPlaylistPanel: View {
             }
             .frame(height: 20)
 
-            if playlists.isEmpty {
+            if items.isEmpty {
                 Text(emptyText)
                     .font(.system(size: 12, weight: .medium))
                     .foregroundStyle(.white.opacity(0.5))
@@ -134,14 +134,14 @@ struct SpotifyPlaylistPanel: View {
             } else {
                 ScrollView(.vertical, showsIndicators: false) {
                     LazyVStack(spacing: 2) {
-                        ForEach(playlists) { playlist in
+                        ForEach(items) { item in
                             Button {
-                                onSelect(playlist)
+                                onSelect(item)
                             } label: {
                                 SpotifyPlaylistListRow(
-                                    playlist: playlist,
+                                    item: item,
                                     mode: mode,
-                                    isActive: playlist.id == activePlaylistID,
+                                    isActive: item.id == activeItemID,
                                     accentColor: accentColor
                                 )
                             }
@@ -156,19 +156,35 @@ struct SpotifyPlaylistPanel: View {
 }
 
 private struct SpotifyPlaylistListRow: View {
-    let playlist: SpotifyPlaylist
+    let item: SpotifyQuickItem
     let mode: SpotifyPlaylistPanelMode
     let isActive: Bool
     let accentColor: Color
 
+    /// Albums carry their artist so they can be told apart from playlists.
+    private var detail: String? {
+        guard item.kind == .album else { return nil }
+        guard let artist = item.subtitle, !artist.isEmpty else { return "Album" }
+        return "Album · " + artist
+    }
+
     var body: some View {
         HStack(spacing: 9) {
-            SpotifyPlaylistCover(playlist: playlist, size: 28, cornerRadius: 6)
+            SpotifyCoverView(item: item, size: 28, cornerRadius: 6)
 
-            Text(playlist.displayName)
-                .font(.system(size: 12, weight: isActive ? .semibold : .medium))
-                .foregroundStyle(.white.opacity(isActive ? 1.0 : 0.85))
-                .lineLimit(1)
+            VStack(alignment: .leading, spacing: 1) {
+                Text(item.name)
+                    .font(.system(size: 12, weight: isActive ? .semibold : .medium))
+                    .foregroundStyle(.white.opacity(isActive ? 1.0 : 0.85))
+                    .lineLimit(1)
+
+                if let detail {
+                    Text(detail)
+                        .font(.system(size: 9, weight: .medium))
+                        .foregroundStyle(.white.opacity(0.5))
+                        .lineLimit(1)
+                }
+            }
 
             Spacer(minLength: 6)
 
@@ -190,19 +206,19 @@ private struct SpotifyPlaylistListRow: View {
 }
 
 private struct SpotifyPlaylistTile: View {
-    let playlist: SpotifyPlaylist
+    let item: SpotifyQuickItem
     let isActive: Bool
     let accentColor: Color
 
     var body: some View {
         VStack(spacing: 3) {
-            SpotifyPlaylistCover(playlist: playlist, size: 34, cornerRadius: 8)
+            SpotifyCoverView(item: item, size: 34, cornerRadius: 8)
                 .overlay {
                     RoundedRectangle(cornerRadius: 8, style: .continuous)
                         .stroke(isActive ? accentColor : .clear, lineWidth: 1.5)
                 }
 
-            Text(playlist.displayName)
+            Text(item.name)
                 .font(.system(size: 9, weight: isActive ? .semibold : .medium))
                 .foregroundStyle(.white.opacity(isActive ? 0.95 : 0.62))
                 .lineLimit(1)
@@ -213,14 +229,15 @@ private struct SpotifyPlaylistTile: View {
     }
 }
 
-private struct SpotifyPlaylistCover: View {
-    let playlist: SpotifyPlaylist
+/// Cover art for a playlist or album, with a placeholder while it loads.
+struct SpotifyCoverView: View {
+    let item: SpotifyQuickItem
     let size: CGFloat
     let cornerRadius: CGFloat
 
     var body: some View {
         Group {
-            if let url = playlist.thumbnailURL {
+            if let url = item.thumbnailURL {
                 AsyncImage(url: url) { phase in
                     if let image = phase.image {
                         image
@@ -242,7 +259,7 @@ private struct SpotifyPlaylistCover: View {
         ZStack {
             Color.white.opacity(0.08)
 
-            Image(systemName: "music.note.list")
+            Image(systemName: item.kind == .album ? "square.stack" : "music.note.list")
                 .font(.system(size: size * 0.38, weight: .semibold))
                 .foregroundStyle(.white.opacity(0.6))
         }

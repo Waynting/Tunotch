@@ -27,7 +27,7 @@ Everything in upstream Notchly still works. When Spotify is the active player an
 - **Add to playlist.** A `+` sits next to the track title.
   - Playing from one of your own playlists, and the track is not in it yet (the tracks Smart Shuffle mixes in): one click adds it to that playlist, and "Added to …" appears briefly under the title.
   - In every other case (an album, someone else's playlist, or a track that is already in the playlist): the `+` opens a list of the playlists you can edit, and you pick one.
-- **Switch playlists.** A strip of your pinned playlists sits under the transport controls; click one to start it. **All** opens a scrollable list of every playlist in your library.
+- **Switch playlists and albums.** A strip of your pinned playlists and albums sits under the transport controls; click one to start it. **All** opens a scrollable list of your whole library.
 - **Smart Shuffle indicator.** The shuffle button shows a sparkle while Spotify reports Smart Shuffle as on.
 
 Play, pause, skip and shuffle still go through the local player, as in upstream. The Spotify Web API is only called when the track changes, when the island is opened, or when you click one of these controls.
@@ -81,7 +81,7 @@ The project is set to **Sign to Run Locally**, so no Apple developer account is 
 2. Open **Now Playing** and scroll to **Spotify Playlists**.
 3. Paste your Client ID and choose **Connect Spotify**.
 4. Approve the request in the browser tab that opens. The tab then says you can close it, and Settings shows **Connected as …**.
-5. Pin the playlists you want in the island. With nothing pinned, the first few from your library are shown.
+5. Under **Your Library**, pin the playlists and saved albums you want in the island, and reorder them under **In the Island**. The album of the track that is playing can be pinned from there in one click. With nothing pinned, the first few playlists from your library are shown.
 
 ## Why you need your own Client ID
 
@@ -101,10 +101,11 @@ The fork requests these Spotify scopes:
 | `user-modify-playback-state` | Starting a playlist |
 | `playlist-read-private`, `playlist-read-collaborative` | Listing your playlists and checking whether the playing track is already in one |
 | `playlist-modify-private`, `playlist-modify-public` | Adding the playing track to a playlist |
+| `user-library-read` | Listing your saved albums so they can be pinned |
 
 What is stored, and where:
 
-- The Client ID and the IDs of your pinned playlists are kept in the app's preferences (`UserDefaults`).
+- The Client ID and your pinned playlists and albums (ID, name, cover URL) are kept in the app's preferences (`UserDefaults`).
 - The Spotify refresh token is kept in your login keychain. Access tokens stay in memory.
 - Nothing is sent anywhere except `accounts.spotify.com` and `api.spotify.com`. The fork adds no analytics or telemetry.
 - During sign-in only, the app listens on `127.0.0.1:43879` to receive Spotify's redirect. The listener is bound to the loopback interface and is closed as soon as sign-in finishes or is cancelled.
