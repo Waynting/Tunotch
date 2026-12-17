@@ -15,6 +15,8 @@ final class SettingsWindow: NSObject, NSWindowDelegate {
     private let claudeHookIntegrationManager: ClaudeHookIntegrationManager
     private let cursorHookIntegrationManager: CursorHookIntegrationManager
     private let lockScreenIdentityManager: LockScreenIdentityManager
+    /// Fork: set when this build can update itself; shown on the About page.
+    var onCheckForUpdates: (() -> Void)?
 
     init(
         settingsManager: SettingsManager,
@@ -49,6 +51,7 @@ final class SettingsWindow: NSObject, NSWindowDelegate {
             cursorHookIntegrationManager: cursorHookIntegrationManager,
             lockScreenIdentityManager: lockScreenIdentityManager
         )
+            .environment(\.checkForUpdates, onCheckForUpdates)
             .ignoresSafeArea(.container, edges: .top)
 
         let window = NSWindow(

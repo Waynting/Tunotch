@@ -8,7 +8,14 @@
 import Foundation
 
 nonisolated enum ForkConfiguration {
-    /// Upstream ships updates through Sparkle. Installing one would replace this
-    /// fork with the official build, so the updater is never started here.
-    static let allowsUpstreamUpdates = false
+    /// Updates come from Tunotch's own GitHub releases, signed with Tunotch's own
+    /// key (see Config/Info.plist), never from upstream. Debug builds do not
+    /// update, so a release cannot replace a build that is being worked on.
+    static let offersUpdates: Bool = {
+#if DEBUG
+        false
+#else
+        true
+#endif
+    }()
 }

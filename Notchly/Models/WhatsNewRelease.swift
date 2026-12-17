@@ -8,7 +8,7 @@
 import Foundation
 
 struct WhatsNewRelease {
-    static let version = "1.0.1"
+    static let version = "1.0.2"
 
     struct Feature: Identifiable {
         let id: String
@@ -24,6 +24,11 @@ struct WhatsNewRelease {
             version: version,
             features: [
                 Feature(
+                    id: "updates",
+                    title: "Update in one click",
+                    description: "Tunotch now tells you about new versions and installs them. You can also check from the menu bar."
+                ),
+                Feature(
                     id: "pin-links",
                     title: "Drag playlists onto the notch",
                     description: "Drag a playlist or album from Spotify onto the notch to pin it, then click it to play."
@@ -37,11 +42,6 @@ struct WhatsNewRelease {
                     id: "smart-shuffle",
                     title: "Smart Shuffle indicator",
                     description: "A sparkle on the shuffle button shows when Spotify is mixing in recommendations."
-                ),
-                Feature(
-                    id: "independent",
-                    title: "A name of its own",
-                    description: "Tunotch is based on Notchly and keeps its battery, Focus, lock screen and AI agent features."
                 )
             ]
         )

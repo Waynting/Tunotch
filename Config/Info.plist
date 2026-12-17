@@ -5,14 +5,14 @@
 	<key>SUAutomaticallyUpdate</key>
 	<false/>
 	<key>SUEnableAutomaticChecks</key>
-	<false/>
-	<key>SUEnableInstallerLauncherService</key>
 	<true/>
 	<key>SUFeedURL</key>
-	<string>https://releases.notchly.xyz/appcast.xml</string>
+	<string>https://github.com/Waynting/Tunotch/releases/latest/download/appcast.xml</string>
 	<key>SUPublicEDKey</key>
-	<string>F0VRtQ93MUctPYl+LlFLaH4nyYI0cP667VT9kxEIDTM=</string>
+	<string>bBp1k9Cz9puWU4vLlBWxW2QtYSsRscCUMVsEc8T/OV0=</string>
 	<key>SUScheduledCheckInterval</key>
-	<integer>21600</integer>
+	<integer>86400</integer>
+	<key>SUVerifyUpdateBeforeExtraction</key>
+	<true/>
 </dict>
 </plist>

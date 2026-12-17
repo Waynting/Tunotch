@@ -42,6 +42,9 @@ final class AppMenuController: NSObject {
         }
 
         item.menu = makeMenu()
+        if ForkConfiguration.offersUpdates {
+            settingsWindow.onCheckForUpdates = { [weak self] in self?.checkForUpdates() }
+        }
         startUpdaterIfNeeded()
     }
 
@@ -123,7 +126,7 @@ final class AppMenuController: NSObject {
 
         menu.addItem(.separator())
         menu.addItem(whatsNewItem)
-        if ForkConfiguration.allowsUpstreamUpdates {
+        if ForkConfiguration.offersUpdates {
             menu.addItem(updatesItem)
         }
         menu.addItem(quitItem)
@@ -175,9 +178,10 @@ final class AppMenuController: NSObject {
     }
 
     @objc private func checkForUpdates() {
-        guard ForkConfiguration.allowsUpstreamUpdates else { return }
+        guard ForkConfiguration.offersUpdates else { return }
 
-        NSApp.setActivationPolicy(.accessory)
+        // Fork: upstream also switched to .accessory here, which would push the
+        // Settings window back when the check is started from its About page.
         NSApp.activate(ignoringOtherApps: true)
 
         startUpdaterIfNeeded()
@@ -190,7 +194,7 @@ final class AppMenuController: NSObject {
     }
 
     private func startUpdaterIfNeeded() {
-        guard ForkConfiguration.allowsUpstreamUpdates else { return }
+        guard ForkConfiguration.offersUpdates else { return }
         guard !hasStartedUpdater else { return }
         updaterController.startUpdater()
         hasStartedUpdater = true

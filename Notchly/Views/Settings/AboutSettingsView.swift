@@ -14,6 +14,7 @@ import SwiftUI
 
 struct AboutSettingsView: View {
     @Environment(\.openURL) private var openURL
+    @Environment(\.checkForUpdates) private var checkForUpdates
 
     private var appVersionText: String {
         let version = Bundle.main.object(forInfoDictionaryKey: "CFBundleShortVersionString") as? String
@@ -36,6 +37,18 @@ struct AboutSettingsView: View {
 
             SettingsCard {
                 VStack(spacing: 0) {
+                    if let checkForUpdates {
+                        AboutLinkRow(
+                            icon: "arrow.down.circle.fill",
+                            title: "Check for Updates",
+                            subtitle: "Download and install the latest version.",
+                            hoverBorderEdge: .top,
+                            action: checkForUpdates
+                        )
+
+                        SettingsDivider()
+                    }
+
                     AboutLinkRow(
                         icon: "globe",
                         title: "Website",
@@ -122,6 +135,11 @@ struct AboutSettingsView: View {
         guard let url = URL(string: value) else { return }
         openURL(url)
     }
+}
+
+extension EnvironmentValues {
+    /// Starts an update check; nil when this build does not update itself.
+    @Entry var checkForUpdates: (() -> Void)?
 }
 
 private struct AboutLinkRow: View {

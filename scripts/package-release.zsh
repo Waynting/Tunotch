@@ -1,8 +1,12 @@
 #!/bin/zsh
-# Builds this fork and packs it into build/Tunotch.dmg for a GitHub
-# release. The app is signed ad hoc and not notarized, so people who download
+# Builds this fork and packs it into build/updates/ for a GitHub release:
+# Tunotch.dmg and appcast.xml, the signed update feed installed copies read.
+# Upload BOTH files to a release tagged v<version> and mark it as the latest,
+# otherwise the in-app updater finds nothing. Usage: package-release.zsh [notes.md]
+# The app is signed ad hoc and not notarized, so people who download
 # it have to allow it once under System Settings > Privacy & Security.
 set -eu
+notes=${1:+${1:A}}
 cd "${0:A:h:h}"
 
 xcodebuild \
@@ -45,4 +49,22 @@ ditto "$app" "$stage/Tunotch.app"
 cp LICENSE "$stage/LICENSE.txt"
 ln -s /Applications "$stage/Applications"
 hdiutil create -quiet -ov -volname "Tunotch" -srcfolder "$stage" -format UDZO build/Tunotch.dmg
-print -- "Packed build/Tunotch.dmg"
+
+# Updates are trusted by this signature alone, as the app has no Apple signing
+# identity. The private key is in the login keychain under account "tunotch".
+bin=build/release/SourcePackages/artifacts/sparkle/Sparkle/bin
+info="$app/Contents/Info.plist"
+version=$($buddy -c "Print :CFBundleShortVersionString" "$info")
+if [[ "$("$bin/generate_keys" --account tunotch -p)" != "$($buddy -c "Print :SUPublicEDKey" "$info")" ]]; then
+  print -u2 "The signing key in the keychain does not match SUPublicEDKey in the app."
+  exit 1
+fi
+rm -rf build/updates
+mkdir build/updates
+cp build/Tunotch.dmg build/updates/
+[[ -z "$notes" ]] || cp "$notes" build/updates/Tunotch.md
+"$bin/generate_appcast" --account tunotch --embed-release-notes --maximum-deltas 0 \
+  --download-url-prefix "https://github.com/Waynting/Tunotch/releases/download/v$version/" \
+  build/updates
+grep -q "sparkle:edSignature" build/updates/appcast.xml
+print -- "Packed Tunotch $version into build/updates"
