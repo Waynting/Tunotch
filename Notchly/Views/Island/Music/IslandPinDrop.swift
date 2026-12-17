@@ -8,8 +8,8 @@
 //  island's own state.
 //
 
+import Combine
 import SwiftUI
-import UniformTypeIdentifiers
 
 /// What the drop target shows.
 enum IslandPinDropPhase: Equatable {
@@ -35,56 +35,42 @@ enum IslandPinDropPhase: Equatable {
     }
 }
 
-struct IslandPinDropModifier: ViewModifier {
-    let spotifyManager: SpotifyWebAPIManager
-    /// The island's current size; the drop target always covers it.
-    let islandSize: CGSize
-    let closedHeight: CGFloat
-    let width: CGFloat
+/// What is being dropped on the notch. `IslandDropCatcher` reports the drag,
+/// because the island's own window cannot receive one.
+@MainActor
+final class IslandPinDropModel: ObservableObject {
+    static let shared = IslandPinDropModel(spotifyManager: .shared)
 
-    @State private var isTargeted = false
-    @State private var phase: IslandPinDropPhase?
-    @State private var dismissTask: Task<Void, Never>?
+    @Published private(set) var phase: IslandPinDropPhase?
+    /// Size of the drop target, kept up to date by the island.
+    var targetSize = CGSize(width: 280, height: 98)
 
-    private let animation = Animation.smooth(duration: 0.3, extraBounce: 0)
+    private let spotifyManager: SpotifyWebAPIManager
+    private var dismissTask: Task<Void, Never>?
 
-    func body(content: Content) -> some View {
-        ZStack(alignment: .top) {
-            content
+    init(spotifyManager: SpotifyWebAPIManager) {
+        self.spotifyManager = spotifyManager
+    }
 
-            if let phase {
-                IslandPinDropView(
-                    phase: phase,
-                    size: CGSize(
-                        width: max(width, islandSize.width),
-                        height: max(closedHeight + 62, islandSize.height)
-                    ),
-                    topInset: closedHeight
-                )
-                .transition(.opacity.combined(with: .scale(scale: 0.85, anchor: .top)))
-            }
-        }
-        .contentShape(Rectangle())
-        .onDrop(of: [.url, .plainText], isTargeted: $isTargeted) { providers in
-            guard phase != .pinning else { return false }
+    func setTargeted(_ isTargeted: Bool) {
+        guard phase != .pinning else { return }
+        if isTargeted {
             dismissTask?.cancel()
-            withAnimation(animation) { phase = .pinning }
-            Task { await pin(providers) }
-            return true
-        }
-        .onChange(of: isTargeted) { _, isTargeted in
-            guard phase != .pinning else { return }
-            if isTargeted {
-                dismissTask?.cancel()
-                withAnimation(animation) { phase = .targeted }
-            } else if phase == .targeted {
-                withAnimation(animation) { phase = nil }
-            }
+            phase = .targeted
+        } else if phase == .targeted {
+            phase = nil
         }
     }
 
-    private func pin(_ providers: [NSItemProvider]) async {
-        let links = await providers.spotifyLinks()
+    func drop(_ links: [SpotifyLink]) -> Bool {
+        guard phase != .pinning else { return false }
+        dismissTask?.cancel()
+        phase = .pinning
+        Task { await pin(links) }
+        return true
+    }
+
+    private func pin(_ links: [SpotifyLink]) async {
         let before = Set(spotifyManager.pinnedItems.map(\.id))
 
         if !links.isEmpty {
@@ -93,7 +79,7 @@ struct IslandPinDropModifier: ViewModifier {
 
         let ids = Set(links.map { SpotifyQuickItem.identifier(kind: $0.kind, spotifyID: $0.spotifyID) })
         let pinned = spotifyManager.pinnedItems.filter { ids.contains($0.id) }
-        let result = IslandPinDropPhase.result(
+        phase = .result(
             names: pinned.map(\.name),
             newCount: pinned.filter { !before.contains($0.id) }.count,
             linkCount: links.count,
@@ -102,12 +88,37 @@ struct IslandPinDropModifier: ViewModifier {
         // The island shows the problem itself; Settings need not repeat it.
         spotifyManager.clearPinLinkError()
 
-        withAnimation(animation) { phase = result }
-        dismissTask?.cancel()
         dismissTask = Task {
             try? await Task.sleep(for: .seconds(2.2))
             guard !Task.isCancelled else { return }
-            withAnimation(animation) { phase = nil }
+            phase = nil
+        }
+    }
+}
+
+struct IslandPinDropModifier: ViewModifier {
+    @ObservedObject var model: IslandPinDropModel
+    /// The island's current size; the drop target always covers it.
+    let islandSize: CGSize
+    let closedHeight: CGFloat
+    let width: CGFloat
+
+    private var size: CGSize {
+        CGSize(width: max(width, islandSize.width), height: max(closedHeight + 62, islandSize.height))
+    }
+
+    func body(content: Content) -> some View {
+        ZStack(alignment: .top) {
+            content
+
+            if let phase = model.phase {
+                IslandPinDropView(phase: phase, size: size, topInset: closedHeight)
+                    .transition(.opacity.combined(with: .scale(scale: 0.85, anchor: .top)))
+            }
+        }
+        .animation(.smooth(duration: 0.3, extraBounce: 0), value: model.phase)
+        .onChange(of: size, initial: true) { _, size in
+            model.targetSize = size
         }
     }
 }

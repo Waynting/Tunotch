@@ -43,6 +43,7 @@ final class SpotifyWebAPIManager: ObservableObject {
     private enum DefaultsKey {
         static let clientID = "spotifyClientID"
         static let pinnedItems = "spotifyPinnedItems"
+        static let islandContent = "spotifyIslandContent"
         static let grantedScopes = "spotifyGrantedScopes"
         /// Written by earlier builds of this fork; migrated to `pinnedItems`.
         static let legacyPinnedPlaylistIDs = "spotifyPinnedPlaylistIDs"
@@ -79,6 +80,13 @@ final class SpotifyWebAPIManager: ObservableObject {
         didSet {
             let data = try? JSONEncoder().encode(pinnedItems)
             UserDefaults.standard.set(data, forKey: DefaultsKey.pinnedItems)
+        }
+    }
+
+    /// Whether the island offers playlists, albums or both.
+    @Published var islandContent: SpotifyIslandContent {
+        didSet {
+            UserDefaults.standard.set(islandContent.rawValue, forKey: DefaultsKey.islandContent)
         }
     }
 
@@ -142,6 +150,8 @@ final class SpotifyWebAPIManager: ObservableObject {
         let storedPinnedItems = defaults.data(forKey: DefaultsKey.pinnedItems)
             .flatMap { try? JSONDecoder().decode([SpotifyQuickItem].self, from: $0) }
         pinnedItems = storedPinnedItems ?? []
+        islandContent = defaults.string(forKey: DefaultsKey.islandContent)
+            .flatMap(SpotifyIslandContent.init(rawValue:)) ?? .both
         grantedScopes = Set(defaults.stringArray(forKey: DefaultsKey.grantedScopes) ?? [])
         client.clientID = trimmedClientID
         client.onAuthorizationLost = { [weak self] in
@@ -164,25 +174,20 @@ final class SpotifyWebAPIManager: ObservableObject {
         playlists.map { SpotifyQuickItem(playlist: $0) }
     }
 
-    /// Whether there is anything to offer in the island.
+    /// Whether there is anything to offer in the island: something to start, or
+    /// a playlist to add the playing track to.
     var hasQuickItems: Bool {
-        !pinnedItems.isEmpty || !playlists.isEmpty
+        !browseItems.isEmpty || !editablePlaylistItems.isEmpty
     }
 
-    /// The island's quick strip: the pinned items, or the first few playlists
-    /// from the library until something is pinned.
+    /// The island's quick strip.
     var quickItems: [SpotifyQuickItem] {
-        guard pinnedItems.isEmpty else { return pinnedItems }
-        return playlists.prefix(8).map { SpotifyQuickItem(playlist: $0) }
+        islandContent.quickItems(pinned: pinnedItems, playlists: playlistItems, savedAlbums: savedAlbums)
     }
 
-    /// Everything that can be started: pinned items first, then the remaining
-    /// playlists, then the remaining saved albums.
+    /// Everything that can be started from the island's full list.
     var browseItems: [SpotifyQuickItem] {
-        let pinnedIDs = Set(pinnedItems.map(\.id))
-        let remainingPlaylists = playlistItems.filter { !pinnedIDs.contains($0.id) }
-        let remainingAlbums = savedAlbums.filter { !pinnedIDs.contains($0.id) }
-        return pinnedItems + remainingPlaylists + remainingAlbums
+        islandContent.browseItems(pinned: pinnedItems, playlists: playlistItems, savedAlbums: savedAlbums)
     }
 
     /// The playlists the user can add tracks to, pinned ones first.
@@ -204,7 +209,16 @@ final class SpotifyWebAPIManager: ObservableObject {
         if let index = pinnedItems.firstIndex(where: { $0.id == item.id }) {
             pinnedItems.remove(at: index)
         } else {
-            pinnedItems.append(item)
+            pin(item)
+        }
+    }
+
+    /// Pinning something the island is set to hide shows that type again, so
+    /// the new pin never seems to go missing.
+    private func pin(_ item: SpotifyQuickItem) {
+        pinnedItems.append(item)
+        if !islandContent.includes(item.kind) {
+            islandContent = .both
         }
     }
 
@@ -232,7 +246,9 @@ final class SpotifyWebAPIManager: ObservableObject {
             do {
                 let item = try await SpotifyLinkLookup.item(for: link)
                 if !isPinned(item) {
-                    pinnedItems.append(item)
+                    pin(item)
+                } else if !islandContent.includes(item.kind) {
+                    islandContent = .both
                 }
             } catch {
                 pinLinkError = (error as? SpotifyLinkError ?? .unavailable).userMessage

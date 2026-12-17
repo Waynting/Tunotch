@@ -58,6 +58,14 @@ nonisolated struct SpotifyLink: Equatable {
         }
     }
 
+    /// Whether the text points to anything on Spotify, pinnable or not.
+    static func mentionsSpotify(_ text: String) -> Bool {
+        text.split(whereSeparator: \.isWhitespace).contains { part in
+            let part = part.lowercased()
+            return part.hasPrefix("spotify:") || part.contains("open.spotify.com/")
+        }
+    }
+
     var webURL: String {
         "https://open.spotify.com/" + kind.rawValue + "/" + spotifyID
     }

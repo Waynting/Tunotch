@@ -93,14 +93,14 @@ No Client ID needed.
 1. Drag a public playlist or album from Spotify onto the notch, and drop it when the notch opens up.
 2. While Spotify is the active player, expand the island and click a cover to play it. macOS asks for Automation permission the first time.
 
-To reorder or remove pins, or to paste a share link instead, open **Settings → Now Playing → Spotify in the Island**.
+To reorder or remove pins, to paste a share link instead, or to show only playlists or only albums, open **Settings → Now Playing → Spotify in the Island**.
 
 ## Connect your account (optional)
 
 With your own Client ID, the island can also:
 
 - add the playing track to a playlist and show whether it is already there
-- list your whole library, including private playlists
+- list your whole library, including private playlists and the albums you saved
 - show a sparkle on the shuffle button while Smart Shuffle is on
 
 The button next to the title tells you at a glance whether you need to add the song, which is handy for the tracks Smart Shuffle mixes in:

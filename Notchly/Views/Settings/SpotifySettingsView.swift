@@ -221,6 +221,9 @@ struct SpotifySettingsView: View {
 
             SettingsCard {
                 VStack(spacing: 0) {
+                    islandContentRow
+                    SettingsDivider()
+
                     if let copied = clipboardSuggestion {
                         suggestionRow(copied, title: "Copied link", buttonTitle: "Pin") {
                             spotifyManager.togglePinned(copied)
@@ -276,10 +279,37 @@ struct SpotifySettingsView: View {
         }
     }
 
+    private var islandContentRow: some View {
+        HStack(spacing: 12) {
+            rowLabel(title: "Show", subtitle: islandContentDetail)
+
+            Spacer(minLength: 16)
+
+            Picker("Show", selection: $spotifyManager.islandContent) {
+                ForEach(SpotifyIslandContent.allCases) { content in
+                    Text(content.title).tag(content)
+                }
+            }
+            .pickerStyle(.segmented)
+            .labelsHidden()
+            .frame(width: 220)
+        }
+        .padding(.horizontal, 14)
+        .padding(.vertical, 10)
+    }
+
+    private var islandContentDetail: String {
+        guard spotifyManager.isConnected else { return "Which of your pins the island shows." }
+        if spotifyManager.islandContent != .playlists, !spotifyManager.canReadLibrary {
+            return "To include saved albums, allow access under Your Library > Albums."
+        }
+        return "Albums are the ones saved in your Spotify library."
+    }
+
     private var emptyPinnedText: String {
         if spotifyManager.isConnected {
             return "Nothing pinned yet. Until you pin something, the island shows " +
-                "the first few playlists from your library."
+                "the first few items from your library."
         }
         return "Nothing pinned yet. Drag a playlist or album from Spotify onto the notch, or copy its link with Share and come back."
     }
@@ -391,9 +421,12 @@ struct SpotifySettingsView: View {
         let isLast = index == spotifyManager.pinnedItems.count - 1
 
         return HStack(spacing: 10) {
-            SpotifyCoverView(item: item, size: 30, cornerRadius: 6)
-
-            itemLabel(item)
+            // Dimmed while the island is set to hide this type.
+            HStack(spacing: 10) {
+                SpotifyCoverView(item: item, size: 30, cornerRadius: 6)
+                itemLabel(item)
+            }
+            .opacity(spotifyManager.islandContent.includes(item.kind) ? 1 : 0.45)
 
             Spacer(minLength: 12)
 

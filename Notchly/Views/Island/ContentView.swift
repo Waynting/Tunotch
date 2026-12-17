@@ -125,7 +125,7 @@ struct ContentView: View {
                     }
                     // Fork: playlists can be dragged onto the notch to pin them.
                     .modifier(IslandPinDropModifier(
-                        spotifyManager: spotifyManager,
+                        model: .shared,
                         islandSize: layout.islandSize,
                         closedHeight: closedHeight,
                         width: configuredBaseIslandWidth

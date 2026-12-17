@@ -3,7 +3,7 @@
 //  Notchly
 //
 //  Fork feature: lets playlists and albums be dragged from Spotify onto the
-//  pinned card in Settings. The notch itself takes them too; see IslandPinDrop.
+//  pinned card in Settings. The notch itself takes them too; see IslandDropCatcher.
 //
 
 import SwiftUI

@@ -8,6 +8,7 @@ struct Regression {
         try testWallpaperSnapshots()
         testLockScreenTransitions()
         try testSpotifyLinks()
+        testSpotifyIslandContent()
         testSettingsMigration()
         let music = "com.apple.Music"
         let safari = "com.apple.Safari"

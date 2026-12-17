@@ -82,6 +82,10 @@ final class SkyLightOverlayController {
     private var activeSpaceObserver: NSObjectProtocol?
     private var isIslandHiddenForFullscreen = false
     private var lockScreenWindowIsInteractive: Bool?
+    /// Fork: takes playlists dragged onto the notch.
+    private lazy var dropCatcher = IslandDropCatcher(model: .shared) { [weak self] in
+        self?.dropCatcherFrame
+    }
 
     init(environment: AppEnvironment) {
         self.environment = environment
@@ -91,9 +95,11 @@ final class SkyLightOverlayController {
         installScreenObserver()
         installSettingsObserver()
         updateOverlayScreen(force: true)
+        dropCatcher.start()
     }
 
     func stop() {
+        dropCatcher.stop()
         screenRefreshTask?.cancel()
         screenRefreshTask = nil
         lockScreenWindowCloseTask?.cancel()
@@ -666,6 +672,18 @@ final class SkyLightOverlayController {
         // 280 upstream; taller here so the Spotify playlist list fits together
         // with the volume control.
         CGSize(width: 456, height: 480)
+    }
+
+    private var dropCatcherFrame: NSRect? {
+        guard environment.lockScreenOverlayModel.state == .music,
+              let window = islandWindowController?.window, window.isVisible else { return nil }
+        let size = IslandPinDropModel.shared.targetSize
+        return NSRect(
+            x: window.frame.midX - size.width / 2,
+            y: window.frame.maxY - size.height,
+            width: size.width,
+            height: size.height
+        )
     }
 
     private func lockScreenPlayerYPosition(for screen: NSScreen) -> CGFloat {
