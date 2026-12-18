@@ -8,7 +8,7 @@
 import Foundation
 
 struct WhatsNewRelease {
-    static let version = "1.1.0"
+    static let version = "1.1.1"
 
     struct Feature: Identifiable {
         let id: String
@@ -23,6 +23,11 @@ struct WhatsNewRelease {
         WhatsNewRelease(
             version: version,
             features: [
+                Feature(
+                    id: "battery",
+                    title: "Easier on the battery",
+                    description: "Tunotch checks on players, volume, battery and the network far less often, and rests while the display is off."
+                ),
                 Feature(
                     id: "edit-pins",
                     title: "Arrange pins in the notch",

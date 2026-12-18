@@ -26,7 +26,9 @@ private typealias DisplayServicesGetBrightnessFunction =
 final class AppEnvironment {
     private let updaterUserDriverDelegate = SparkleUserDriverDelegate()
 
-    lazy var musicManager = MusicManager(settingsManager: settingsManager)
+    // Fork: upstream constructed MusicManager with `settingsManager` only.
+    lazy var musicManager = MusicManager(settingsManager: settingsManager, powerState: powerStateMonitor)
+    lazy var powerStateMonitor = PowerStateMonitor(lockScreenModel: lockScreenOverlayModel)
     let settingsManager = SettingsManager()
     let focusManager = FocusManager()
     let brightnessManager = BrightnessManager()

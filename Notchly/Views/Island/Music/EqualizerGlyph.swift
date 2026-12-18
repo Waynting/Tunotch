@@ -17,6 +17,8 @@ struct EqualizerGlyph: NSViewRepresentable {
     let barWidth: CGFloat
     let spacing: CGFloat
     let speed: Double
+    // Fork: upstream animated at 24 fps whenever music played.
+    @Environment(\.equalizerPowerMode) private var powerMode
 
     init(
         isActive: Bool,
@@ -48,7 +50,8 @@ struct EqualizerGlyph: NSViewRepresentable {
             phaseOffsets: phaseOffsets,
             barWidth: barWidth,
             spacing: spacing,
-            speed: speed
+            speed: speed,
+            powerMode: powerMode
         )
         return view
     }
@@ -62,7 +65,8 @@ struct EqualizerGlyph: NSViewRepresentable {
             phaseOffsets: phaseOffsets,
             barWidth: barWidth,
             spacing: spacing,
-            speed: speed
+            speed: speed,
+            powerMode: powerMode
         )
     }
 }
@@ -76,7 +80,8 @@ final class EqualizerGlyphNSView: NSView {
     private var spacing: CGFloat = 2
     private var speed: Double = 5.4
     private var currentColor: NSColor = .white
-    private var currentlyActive = false
+    private var powerMode: EqualizerPowerMode = .normal
+    private var isAnimating = false
 
     override init(frame frameRect: NSRect) {
         super.init(frame: frameRect)
@@ -122,7 +127,7 @@ final class EqualizerGlyphNSView: NSView {
             layer.position = CGPoint(x: x + barWidth / 2, y: centerY)
             layer.cornerRadius = barWidth / 2
 
-            if !currentlyActive {
+            if !isAnimating { // Fork: was `!currentlyActive`
                 layer.setAffineTransform(CGAffineTransform(scaleX: 1, y: scale))
             }
         }
@@ -138,7 +143,8 @@ final class EqualizerGlyphNSView: NSView {
         phaseOffsets: [Double],
         barWidth: CGFloat,
         spacing: CGFloat,
-        speed: Double
+        speed: Double,
+        powerMode: EqualizerPowerMode = .normal
     ) {
         let nextBarCount = min(idleHeights.count, activeHeights.count)
         let nextIdleHeights = Array(idleHeights.prefix(nextBarCount))
@@ -168,20 +174,21 @@ final class EqualizerGlyphNSView: NSView {
             updateBarColors()
         }
 
+        let powerModeChanged = self.powerMode != powerMode
+        self.powerMode = powerMode
+        let shouldAnimate = isActive && powerMode != .suspended
+
         if geometryChanged {
             invalidateIntrinsicContentSize()
             needsLayout = true
-            if currentlyActive {
-                startAnimating()
-            }
         }
 
-        guard currentlyActive != isActive else { return }
-        currentlyActive = isActive
-
-        if isActive {
-            startAnimating()
-        } else {
+        // Fork: upstream keyed this on `isActive` alone.
+        if shouldAnimate {
+            if !isAnimating || geometryChanged || powerModeChanged {
+                startAnimating()
+            }
+        } else if isAnimating || powerModeChanged {
             stopAnimating()
         }
     }
@@ -224,6 +231,7 @@ final class EqualizerGlyphNSView: NSView {
     }
 
     private func startAnimating() {
+        isAnimating = true
         layoutBars()
 
         for (index, layer) in barLayers.enumerated() {
@@ -236,11 +244,9 @@ final class EqualizerGlyphNSView: NSView {
             animation.autoreverses = true
             animation.repeatCount = .infinity
             animation.timingFunction = CAMediaTimingFunction(name: .easeInEaseOut)
-            animation.preferredFrameRateRange = CAFrameRateRange(
-                minimum: 12,
-                maximum: 30,
-                preferred: 24
-            )
+            animation.preferredFrameRateRange = powerMode == .lowPower
+                ? CAFrameRateRange(minimum: 8, maximum: 15, preferred: 12)
+                : CAFrameRateRange(minimum: 12, maximum: 30, preferred: 24)
             animation.beginTime = CACurrentMediaTime() + phaseDelay(at: index)
             animation.isRemovedOnCompletion = false
 
@@ -249,6 +255,7 @@ final class EqualizerGlyphNSView: NSView {
     }
 
     private func stopAnimating() {
+        isAnimating = false
         CATransaction.begin()
         CATransaction.setDisableActions(true)
 

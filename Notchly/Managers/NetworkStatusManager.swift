@@ -63,6 +63,34 @@ final class NetworkStatusManager: NSObject, ObservableObject {
     private var healthCheckTask: Task<Void, Never>?
     private var resolutionID = UUID()
     private var isStarted = false
+    // Fork: upstream probed every 60 s for as long as the app ran. The probe now runs
+    // only while the gate is open (network alerts on, display awake, not locked).
+    private var healthChecksAllowed = true
+    private var healthCheckGateCancellable: AnyCancellable?
+
+    /// Opens and closes the periodic internet probe. Path and Wi-Fi changes are
+    /// handled either way. When the gate opens again, the state is resolved once.
+    func bindHealthChecks(to gate: AnyPublisher<Bool, Never>) {
+        healthCheckGateCancellable = gate
+            .removeDuplicates()
+            .sink { [weak self] allowed in
+                self?.setHealthChecksAllowed(allowed)
+            }
+    }
+
+    private func setHealthChecksAllowed(_ allowed: Bool) {
+        guard healthChecksAllowed != allowed else { return }
+        healthChecksAllowed = allowed
+        guard isStarted else { return }
+
+        if allowed {
+            scheduleRefresh()
+            startHealthChecks()
+        } else {
+            healthCheckTask?.cancel()
+            healthCheckTask = nil
+        }
+    }
 
     func start() {
         guard !isStarted else { return }
@@ -209,6 +237,8 @@ final class NetworkStatusManager: NSObject, ObservableObject {
 
     private func startHealthChecks() {
         healthCheckTask?.cancel()
+        healthCheckTask = nil
+        guard healthChecksAllowed else { return }
         healthCheckTask = Task { @MainActor [weak self] in
             while !Task.isCancelled {
                 guard let self else { return }

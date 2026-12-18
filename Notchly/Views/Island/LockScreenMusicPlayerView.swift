@@ -110,7 +110,12 @@ struct LockScreenMusicPlayerView: View {
             onSeek: { musicManager.seek(toProgress: $0) }
         )
         .frame(width: playerWidth, height: playerHeight)
+        // Fork: the position only ticks while a view that shows it is on screen.
+        .onChange(of: isVisible, initial: true) { _, visible in
+            musicManager.setPlaybackProgressVisible(visible, for: .lockScreen)
+        }
         .onDisappear {
+            musicManager.setPlaybackProgressVisible(false, for: .lockScreen)
             skipIndicatorTask?.cancel()
             skipIndicatorTask = nil
             skipIndicator = nil

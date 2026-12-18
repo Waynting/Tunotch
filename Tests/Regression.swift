@@ -11,6 +11,7 @@ struct Regression {
         testSpotifyIslandContent()
         try testSpotifyTokenStore()
         testSettingsMigration()
+        testPowerTiming()
         let music = "com.apple.Music"
         let safari = "com.apple.Safari"
         let open = PlaybackCommand.open

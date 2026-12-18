@@ -61,6 +61,10 @@ final class AgentEventManager: ObservableObject {
     @Published private(set) var currentEvent: AgentEvent?
     @Published private(set) var eventID = 0
     @Published private(set) var codexSessions = CodexSessions()
+    // Fork: the full session state, including when each was last heard from.
+    // `codexSessions` is republished only when what it shows changes.
+    private var codexSessionState = CodexSessions()
+    private var codexExpiryTask: Task<Void, Never>?
 
     private let settingsManager: SettingsManager
     private let fileManager = FileManager.default
@@ -134,6 +138,9 @@ final class AgentEventManager: ObservableObject {
     func stop() {
         stopFileWatcher()
         codexSessions = CodexSessions()
+        codexSessionState = CodexSessions()
+        codexExpiryTask?.cancel()
+        codexExpiryTask = nil
         fallbackWatchTask?.cancel()
         fallbackWatchTask = nil
         clearTask?.cancel()
@@ -282,9 +289,11 @@ final class AgentEventManager: ObservableObject {
 
     private func showEvent(_ event: AgentEvent) {
         if event.source.lowercased() == "codex" {
-            var sessions = codexSessions
+            var sessions = codexSessionState // Fork: was `codexSessions`
             guard sessions.receive(event) else { return }
+            codexSessionState = sessions
             if sessions != codexSessions { codexSessions = sessions }
+            scheduleCodexSessionExpiry()
 
             if let approval = sessions.pendingApproval {
                 if currentEvent?.id != approval.id { present(approval) }
@@ -299,6 +308,24 @@ final class AgentEventManager: ObservableObject {
             }
         }
         present(event)
+    }
+
+    /// Fork: waits until the quietest Codex session times out, then drops it.
+    private func scheduleCodexSessionExpiry() {
+        codexExpiryTask?.cancel()
+        codexExpiryTask = nil
+        guard let expiry = codexSessionState.nextExpiry() else { return }
+
+        codexExpiryTask = Task { [weak self] in
+            let delay = max(expiry.timeIntervalSinceNow, 0) + 1
+            try? await Task.sleep(for: .seconds(delay))
+            guard !Task.isCancelled, let self else { return }
+            self.codexExpiryTask = nil
+            if self.codexSessionState.expireIdleSessions() {
+                self.codexSessions = self.codexSessionState
+            }
+            self.scheduleCodexSessionExpiry()
+        }
     }
 
     private func present(_ event: AgentEvent) {

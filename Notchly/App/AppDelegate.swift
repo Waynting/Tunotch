@@ -6,6 +6,7 @@
 //
 
 import AppKit
+import Combine
 
 @MainActor
 final class AppDelegate: NSObject, NSApplicationDelegate {
@@ -49,6 +50,13 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
         environment.agentEventManager.start()
         environment.musicManager.start()
         SpotifyWebAPIManager.shared.start(observing: environment.musicManager)
+        // Fork: upstream probed the network every minute whatever the setting or display state.
+        environment.networkStatusManager.bindHealthChecks(
+            to: environment.settingsManager.$showNetworkStatus
+                .combineLatest(environment.powerStateMonitor.allowsBackgroundWorkPublisher)
+                .map { enabled, allowed in enabled && allowed }
+                .eraseToAnyPublisher()
+        )
         environment.networkStatusManager.start()
         overlayController.show()
         environment.lockScreenIdentityManager.start(

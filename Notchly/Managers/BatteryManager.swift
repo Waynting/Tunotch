@@ -16,7 +16,11 @@ final class BatteryManager: ObservableObject {
     @Published var isBatteryAvailable: Bool = true
     @Published var powerSource: String = "Unknown"
 
-    private var timer: Timer?
+    // Fork: upstream read the battery every 15 s from a timer. It now updates when
+    // macOS reports a power source change.
+    private var runLoopSource: CFRunLoopSource?
+    private var needsUpdateAfterMusic = false
+    private var musicContentCancellable: AnyCancellable?
     private let musicManager: MusicManager
 
     init(musicManager: MusicManager) {
@@ -27,25 +31,44 @@ final class BatteryManager: ObservableObject {
     }
 
     deinit {
-        timer?.invalidate()
+        if let runLoopSource {
+            CFRunLoopRemoveSource(CFRunLoopGetMain(), runLoopSource, .commonModes)
+        }
     }
 
     func startMonitoring() {
-        timer?.invalidate()
+        guard runLoopSource == nil else { return }
 
-        let timer = Timer(timeInterval: 15.0, repeats: true) { [weak self] _ in
-            guard let self else { return }
-
-            guard !self.shouldPauseBatteryUpdates else {
-                return
+        let context = Unmanaged.passUnretained(self).toOpaque()
+        let callback: IOPowerSourceCallbackType = { context in
+            guard let context else { return }
+            let manager = Unmanaged<BatteryManager>.fromOpaque(context).takeUnretainedValue()
+            MainActor.assumeIsolated {
+                manager.handlePowerSourceChange()
             }
-
-            self.updateBatteryInfo()
+        }
+        if let source = IOPSNotificationCreateRunLoopSource(callback, context)?.takeRetainedValue() {
+            runLoopSource = source
+            CFRunLoopAddSource(CFRunLoopGetMain(), source, .commonModes)
         }
 
-        timer.tolerance = 3.0
-        self.timer = timer
-        RunLoop.main.add(timer, forMode: .common)
+        // Updates are held back while music is shown, as upstream did; catch up
+        // as soon as it is not.
+        musicContentCancellable = musicManager.hasNowPlayingContentPublisher
+            .sink { [weak self] hasContent in
+                guard let self, !hasContent, self.needsUpdateAfterMusic else { return }
+                self.needsUpdateAfterMusic = false
+                self.updateBatteryInfo()
+            }
+    }
+
+    private func handlePowerSourceChange() {
+        guard !shouldPauseBatteryUpdates else {
+            needsUpdateAfterMusic = true
+            return
+        }
+
+        updateBatteryInfo()
     }
 
     private var shouldPauseBatteryUpdates: Bool {

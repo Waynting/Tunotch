@@ -229,6 +229,9 @@ extension ContentView {
                     }
                 )
                 .offset(y: 20)
+                // Fork: the position only ticks while a view that shows it is on screen.
+                .onAppear { musicManager.setPlaybackProgressVisible(true, for: .island) }
+                .onDisappear { musicManager.setPlaybackProgressVisible(false, for: .island) }
                 .transition(
                     .scale(scale: 0.9)
                         .combined(with: .opacity)

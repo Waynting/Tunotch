@@ -6,9 +6,19 @@ When you change something users will notice, add a line under **Unreleased**. On
 
 ## Unreleased
 
+## 1.1.1 (2026-12-18)
+
 ### Added
 - A website at [waynting.github.io/Tunotch](https://waynting.github.io/Tunotch/) with a demo video.
 - This changelog.
+
+### Changed
+- Uses less battery. While playback is paused, Tunotch checks for another player less and less often instead of every 4 seconds, and stops checking while the display is off or the Mac is locked.
+- The playback position only updates while the expanded island or the lock screen player is showing it, so the island no longer redraws every second while music plays.
+- Volume, mute and battery changes are picked up as macOS reports them instead of by asking every few seconds.
+- The internet check runs only while network alerts are turned on and the display is on and unlocked.
+- The equalizer bars stop while the display is off and animate at a lower frame rate in Low Power Mode.
+- A Codex session that has sent nothing for 3 hours is taken to have ended, so its timer stops.
 
 ## 1.1.0 (2026-12-17)
 

@@ -58,7 +58,14 @@ final class MusicManager: ObservableObject {
     private var artworkClearTask: Task<Void, Never>?
     private var startupTask: Task<Void, Never>?
     private var manualVolumeRefreshTask: Task<Void, Never>?
-    private var volumePollTimer: Timer?
+    // Fork: upstream polled the output volume every 3 s with `volumePollTimer`.
+    private lazy var outputVolumeObserver = OutputVolumeObserver(
+        onVolumeChange: { [weak self] in self?.refreshOutputVolume(emitsEvent: true, forceMuteRefresh: true) },
+        onDeviceChange: { [weak self] in
+            SystemOutputVolume.invalidateDefaultOutputDevice()
+            self?.refreshOutputVolume(emitsEvent: false, forceMuteRefresh: true)
+        }
+    )
     private var manualVolumeInputObserver: NSObjectProtocol?
     private var appTerminationObserver: NSObjectProtocol?
     private var isStarted = false
@@ -86,21 +93,28 @@ final class MusicManager: ObservableObject {
     private var handledVolumeInputGeneration = 0
 
     private let progressTickInterval: TimeInterval = 1.0
-    private let volumePollInterval: TimeInterval = 3.0
     private let outputMutePollInterval: TimeInterval = 1.0
     private let outputVolumeEventThreshold = 0.045
     private let activeSourceScanThrottle: TimeInterval = 1.2
-    private let pausedSourceScanInterval = Duration.seconds(4)
+    // Fork: upstream scanned every 4 s (`pausedSourceScanInterval`) for as long as
+    // playback stayed paused; see PausedPlaybackScanSchedule.
+    private var pausedValidationBundleIdentifier: String?
+    private var progressConsumers: Set<PlaybackProgressConsumer> = []
+    private var isDisplayAwake = true
+    private var allowsBackgroundWork = true
+    private var powerStateCancellables: Set<AnyCancellable> = []
 
     @Published private(set) var playbackFeedback: String?
     private let settingsManager: SettingsManager
     private var commandTask: Task<Void, Never>?
     private var feedbackTask: Task<Void, Never>?
 
-    init(settingsManager: SettingsManager) {
+    // Fork: upstream took only `settingsManager`.
+    init(settingsManager: SettingsManager, powerState: PowerStateMonitor) {
         self.settingsManager = settingsManager
         bindMediaController()
         observePlayerTermination()
+        observePowerState(powerState)
     }
 
     @MainActor
@@ -143,7 +157,7 @@ final class MusicManager: ObservableObject {
                     self.isResolvingNowPlaying = false
                 }
                 self.refreshOutputVolume(emitsEvent: false)
-                self.startVolumePolling()
+                self.outputVolumeObserver.start()
                 self.startupTask = nil
             }
         }
@@ -162,8 +176,7 @@ final class MusicManager: ObservableObject {
         activeSourceRefreshTask = nil
         nowPlayingTransitionRecoveryTask?.cancel()
         nowPlayingTransitionRecoveryTask = nil
-        pausedPlaybackValidationTask?.cancel()
-        pausedPlaybackValidationTask = nil
+        stopPausedPlaybackValidation()
         artworkClearTask?.cancel()
         artworkClearTask = nil
         manualVolumeRefreshTask?.cancel()
@@ -171,8 +184,7 @@ final class MusicManager: ObservableObject {
         uninstallManualVolumeObserver()
         artworkProcessingState.invalidate()
         pendingArtworkIdentity = ""
-        volumePollTimer?.invalidate()
-        volumePollTimer = nil
+        outputVolumeObserver.stop()
         mediaController.stopListening()
         isResolvingNowPlaying = false
         isStarted = false
@@ -187,7 +199,6 @@ final class MusicManager: ObservableObject {
         artworkClearTask?.cancel()
         manualVolumeRefreshTask?.cancel()
         artworkProcessingState.invalidate()
-        volumePollTimer?.invalidate()
         if let manualVolumeInputObserver {
             NotificationCenter.default.removeObserver(manualVolumeInputObserver)
         }
@@ -243,6 +254,7 @@ final class MusicManager: ObservableObject {
                 }
 
                 self.cancelNowPlayingTransitionRecovery()
+                self.restartPausedPlaybackValidationBackoff()
                 self.apply(trackInfo)
             }
         }
@@ -372,8 +384,11 @@ final class MusicManager: ObservableObject {
             currentSource = newSource
         }
 
-        if trackChanged || payload.artwork != nil || !artworkAvailable {
-            updateArtwork(from: payload.artwork, for: newTrackIdentity)
+        // Fork: upstream read `payload.artwork` twice here; it decodes the image on
+        // every read. Test for the data, and decode once, only when it is used.
+        let hasArtworkData = payload.artworkDataBase64 != nil
+        if trackChanged || hasArtworkData || !artworkAvailable {
+            updateArtwork(hasArtwork: hasArtworkData, decode: { payload.artwork }, for: newTrackIdentity)
         }
 
         syncProgressTimerState()
@@ -400,6 +415,84 @@ final class MusicManager: ObservableObject {
         }
     }
 
+    // MARK: Fork: power and visibility
+
+    /// Emits whether there is something to show, each time that changes.
+    var hasNowPlayingContentPublisher: AnyPublisher<Bool, Never> {
+        Publishers.CombineLatest4($currentSource, $trackTitle, $artistName, $albumTitle)
+            .map { source, title, artist, album in
+                source != .none && (!title.isEmpty || !artist.isEmpty || !album.isEmpty)
+            }
+            .removeDuplicates()
+            .eraseToAnyPublisher()
+    }
+
+    /// Views that show the playback position call this as they come and go. The
+    /// position is ticked forward only while one of them is on screen, and is
+    /// brought up to date the moment one appears.
+    @MainActor
+    func setPlaybackProgressVisible(_ visible: Bool, for consumer: PlaybackProgressConsumer) {
+        let changed = visible
+            ? progressConsumers.insert(consumer).inserted
+            : progressConsumers.remove(consumer) != nil
+        guard changed else { return }
+        if visible {
+            tickProgressIfPlaying()
+        }
+        syncProgressTimerState()
+    }
+
+    @MainActor
+    private var isProgressOnScreen: Bool {
+        isDisplayAwake && !progressConsumers.isEmpty
+    }
+
+    @MainActor
+    private func tickProgressIfPlaying() {
+        guard isPlaying, durationMs > 0, !isPreviewSeeking else { return }
+        tickProgress()
+    }
+
+    private func observePowerState(_ powerState: PowerStateMonitor) {
+        powerState.displayAwakePublisher
+            .sink { [weak self] awake in
+                guard let self, self.isDisplayAwake != awake else { return }
+                self.isDisplayAwake = awake
+                if awake {
+                    self.tickProgressIfPlaying()
+                }
+                self.syncProgressTimerState()
+            }
+            .store(in: &powerStateCancellables)
+
+        powerState.allowsBackgroundWorkPublisher
+            .sink { [weak self] allowed in
+                guard let self, self.allowsBackgroundWork != allowed else { return }
+                self.allowsBackgroundWork = allowed
+                if allowed {
+                    self.resumeBackgroundWork()
+                } else {
+                    // Keep `pausedValidationBundleIdentifier` so the scans resume on wake.
+                    self.pausedPlaybackValidationTask?.cancel()
+                    self.pausedPlaybackValidationTask = nil
+                }
+            }
+            .store(in: &powerStateCancellables)
+    }
+
+    @MainActor
+    private func resumeBackgroundWork() {
+        guard isStarted else { return }
+        // The output device may have changed while the display slept.
+        SystemOutputVolume.invalidateDefaultOutputDevice()
+        refreshOutputVolume(emitsEvent: false, forceMuteRefresh: true)
+
+        guard let bundleIdentifier = pausedValidationBundleIdentifier,
+              pausedPlaybackValidationTask == nil,
+              !isPlaying, hasNowPlayingContent else { return }
+        schedulePausedPlaybackValidation(bundleIdentifier: bundleIdentifier)
+    }
+
     @MainActor
     private func handlePlayerTermination(bundleIdentifier: String) {
         guard !currentPlayerBundleIdentifier.isEmpty else { return }
@@ -409,8 +502,8 @@ final class MusicManager: ObservableObject {
     }
 
     @MainActor
-    private func updateArtwork(from artwork: NSImage?, for trackIdentity: String) {
-        guard let artwork else {
+    private func updateArtwork(hasArtwork: Bool, decode: () -> NSImage?, for trackIdentity: String) {
+        guard hasArtwork else {
             artworkProcessingState.invalidate()
             pendingArtworkIdentity = ""
             scheduleArtworkClear(for: trackIdentity)
@@ -427,6 +520,12 @@ final class MusicManager: ObservableObject {
             return
         }
         guard pendingArtworkIdentity != trackIdentity else { return }
+        guard let artwork = decode() else {
+            artworkProcessingState.invalidate()
+            pendingArtworkIdentity = ""
+            scheduleArtworkClear(for: trackIdentity)
+            return
+        }
         guard let sourceImage = artwork.cgImage(
             forProposedRect: nil,
             context: nil,
@@ -572,6 +671,9 @@ final class MusicManager: ObservableObject {
     private func startProgressTimerIfNeeded() {
         guard progressTask == nil else { return }
         guard isPlaying, durationMs > 0 else { return }
+        // Fork: upstream ticked whenever something played, re-rendering the island
+        // every second even when nothing on screen showed the position.
+        guard isProgressOnScreen else { return }
 
         let tickInterval = progressTickInterval
 
@@ -595,7 +697,7 @@ final class MusicManager: ObservableObject {
 
     @MainActor
     private func syncProgressTimerState() {
-        if isPlaying && durationMs > 0 {
+        if isPlaying && durationMs > 0 && isProgressOnScreen {
             startProgressTimerIfNeeded()
         } else {
             stopProgressTimer()
@@ -661,7 +763,8 @@ final class MusicManager: ObservableObject {
             )
             let wasPlaying = isPlaying
             let before = currentTrackIdentity
-            let position = playbackPosition
+            // Fork: upstream read `playbackPosition`, which now only ticks while shown.
+            let position = livePlaybackPosition()
             switch route {
             case .activate:
                 if !player.activate() { showPlaybackFeedback("Couldn’t open player") }
@@ -701,7 +804,7 @@ final class MusicManager: ObservableObject {
             apply(refreshed, allowsPausedSourceLookup: false)
         }
         let changed = command == .toggle ? isPlaying != wasPlaying :
-            currentTrackIdentity != track || playbackPosition < position
+            currentTrackIdentity != track || livePlaybackPosition() < position // Fork: was `playbackPosition`
         if !changed { showPlaybackFeedback("No playback change detected") }
     }
 
@@ -818,28 +921,24 @@ final class MusicManager: ObservableObject {
             return
         }
 
-        guard let baseSyncDate else { return }
-
-        let elapsedSinceSync = Date().timeIntervalSince(baseSyncDate) * 1000.0
-        let delta = elapsedSinceSync * currentPlaybackRate
-        let newPosition = min(max(basePlaybackPosition + delta, 0), durationMs)
-
-        playbackPosition = newPosition
+        let newPosition = livePlaybackPosition()
+        if playbackPosition != newPosition {
+            playbackPosition = newPosition
+        }
     }
 
+    /// The position playback has reached now, worked out from the last report.
     @MainActor
-    private func startVolumePolling() {
-        guard volumePollTimer == nil else { return }
-
-        let timer = Timer(timeInterval: volumePollInterval, repeats: true) { [weak self] _ in
-            MainActor.assumeIsolated {
-                self?.refreshOutputVolume(emitsEvent: true)
-            }
+    private func livePlaybackPosition() -> Double {
+        guard isPlaying, durationMs > 0, !isPreviewSeeking, let baseSyncDate else {
+            return playbackPosition
         }
-
-        timer.tolerance = 0.75
-        volumePollTimer = timer
-        RunLoop.main.add(timer, forMode: .common)
+        return PlaybackClock.position(
+            baseMs: basePlaybackPosition,
+            syncedAt: baseSyncDate,
+            rate: currentPlaybackRate,
+            durationMs: durationMs
+        )
     }
 
     @MainActor
@@ -971,8 +1070,7 @@ final class MusicManager: ObservableObject {
         pendingShuffleState = nil
         pendingShuffleStateUntil = nil
 
-        pausedPlaybackValidationTask?.cancel()
-        pausedPlaybackValidationTask = nil
+        stopPausedPlaybackValidation()
         stopProgressTimer()
     }
 
@@ -1157,19 +1255,25 @@ final class MusicManager: ObservableObject {
         return refreshedTrackInfo
     }
 
+    // Fork: upstream scanned every 4 s for as long as playback stayed paused, also
+    // with the display asleep. The scans now back off (PausedPlaybackScanSchedule),
+    // start over when the player reports something, and wait while nobody can see
+    // the island.
     @MainActor
-    private func schedulePausedPlaybackValidation(bundleIdentifier: String) {
-        guard pausedPlaybackValidationTask == nil else { return }
+    private func schedulePausedPlaybackValidation(bundleIdentifier: String, firstScan: Int = 0) {
         guard !bundleIdentifier.isEmpty else { return }
-        let scanInterval = pausedSourceScanInterval
+        if pausedValidationBundleIdentifier == nil || pausedPlaybackValidationTask == nil {
+            pausedValidationBundleIdentifier = bundleIdentifier
+        }
+        guard pausedPlaybackValidationTask == nil else { return }
+        guard allowsBackgroundWork else { return }
 
         pausedPlaybackValidationTask = Task { [weak self] in
-            var isFirstScan = true
+            var scanIndex = firstScan
 
             while !Task.isCancelled {
-                let delay = isFirstScan ? Duration.milliseconds(450) : scanInterval
-                isFirstScan = false
-                try? await Task.sleep(for: delay)
+                try? await Task.sleep(for: PausedPlaybackScanSchedule.delay(beforeScan: scanIndex))
+                scanIndex += 1
                 guard !Task.isCancelled, let self else { return }
 
                 guard let trackInfo = await self.fetchFirstPlayingTrackInfo(ignoring: "") else {
@@ -1198,6 +1302,17 @@ final class MusicManager: ObservableObject {
     private func stopPausedPlaybackValidation() {
         pausedPlaybackValidationTask?.cancel()
         pausedPlaybackValidationTask = nil
+        pausedValidationBundleIdentifier = nil
+    }
+
+    /// The player just reported something, so look again soon rather than at the
+    /// end of a long wait.
+    @MainActor
+    private func restartPausedPlaybackValidationBackoff() {
+        guard pausedPlaybackValidationTask != nil,
+              let bundleIdentifier = pausedValidationBundleIdentifier else { return }
+        stopPausedPlaybackValidation()
+        schedulePausedPlaybackValidation(bundleIdentifier: bundleIdentifier, firstScan: 1)
     }
 
     private func fetchTrackInfo(for bundleIdentifier: String) async -> TrackInfo? {
@@ -1552,6 +1667,13 @@ private enum SystemOutputVolume {
         )
 
         return leftSet || rightSet
+    }
+
+    // Fork: called when the default output device changes, now that the volume is
+    // no longer polled.
+    static func invalidateDefaultOutputDevice() {
+        cachedDefaultOutputDeviceID = nil
+        cachedDefaultOutputDeviceReadTime = 0
     }
 
     private static func defaultOutputDeviceID() -> AudioDeviceID? {

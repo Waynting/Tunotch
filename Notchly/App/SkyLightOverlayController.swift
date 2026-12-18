@@ -190,7 +190,10 @@ final class SkyLightOverlayController {
                 }
             }
 
-        musicContentCancellable = environment.musicManager.objectWillChange
+        // Fork: upstream observed `musicManager.objectWillChange`, which fires on every
+        // publish (once a second while playing); only whether there is content matters.
+        musicContentCancellable = environment.musicManager.hasNowPlayingContentPublisher
+            .dropFirst()
             .sink { [weak self] _ in
                 Task { @MainActor [weak self] in
                     await Task.yield()
@@ -646,6 +649,8 @@ final class SkyLightOverlayController {
             }
         )
         .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .top)
+        // Fork: the equalizer stops while the display sleeps and slows in Low Power Mode.
+        .modifier(EqualizerPowerModeModifier(powerState: environment.powerStateMonitor))
 
         window.contentViewController = NSHostingController(rootView: view)
         SkyLightOperator.shared.delegateWindow(window)

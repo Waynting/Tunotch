@@ -20,6 +20,12 @@ final class IslandDropCatcher {
     private var panel: NSPanel?
     private var hideTask: Task<Void, Never>?
     private var dragChangeCount = NSPasteboard(name: .drag).changeCount
+    /// How many drag events of the current press have been checked. The drag
+    /// pasteboard is filled only once a drag has really started, a few events in,
+    /// so the first events are all checked and later ones only now and then.
+    private var checkedDragEvents = 0
+    private static let eagerDragChecks = 30
+    private static let laterDragCheckInterval = 10
 
     init(model: IslandPinDropModel, frame: @escaping () -> NSRect?) {
         self.model = model
@@ -51,8 +57,14 @@ final class IslandDropCatcher {
         switch type {
         case .leftMouseDown:
             dragChangeCount = NSPasteboard(name: .drag).changeCount
+            checkedDragEvents = 0
             hide()
         case .leftMouseDragged:
+            // Fork: upstream read the drag pasteboard on every drag event, for
+            // every drag anywhere on screen (moving windows, selecting text).
+            checkedDragEvents += 1
+            let isEager = checkedDragEvents <= Self.eagerDragChecks
+            guard isEager || checkedDragEvents.isMultiple(of: Self.laterDragCheckInterval) else { return }
             showIfDragging()
         case .leftMouseUp:
             // The drop is delivered after the button is released.
