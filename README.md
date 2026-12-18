@@ -11,7 +11,13 @@
 <p align="center">
   <a href="https://github.com/Waynting/Tunotch/releases/latest/download/Tunotch.dmg"><strong>Download</strong></a>
   ·
-  <a href="https://github.com/Waynting/Tunotch/releases">Releases</a>
+  <a href="https://waynting.github.io/Tunotch/">Website</a>
+  ·
+  <a href="CHANGELOG.md">Changelog</a>
+</p>
+
+<p align="center">
+  <img src="site/media/demo.gif" width="720" alt="Animated demo: clicking a pinned cover in the notch plays it, a playlist dragged from Spotify onto the notch gets pinned, covers are reordered by dragging and removed after a right-click, and the add button puts the playing song in a playlist">
 </p>
 
 ## Hand it to your AI
@@ -37,6 +43,18 @@ Tunotch is a modified version of the open source app [Notchly](https://github.co
 - **No Client ID needed:** drag a playlist or album from Spotify onto the notch to pin it, then click to play it.
 - **With your own Client ID:** add the playing song to a playlist and see whether it is already there.
 
+### Controls
+
+| To | Do this |
+| --- | --- |
+| Open the island | Hover over the notch |
+| Pin a playlist or album | Drag it from Spotify onto the notch |
+| Play a pin | Click its cover |
+| Reorder pins | Drag a cover sideways |
+| Remove pins | Right-click a cover, click **×** on the ones to remove, then **Done** |
+| Pin from your library | Click **All**, right-click an item, then **Pin** or **Unpin** |
+| Add the playing song to a playlist | Click the button next to the title (needs your Client ID) |
+
 ### 中文簡介
 
 在 MacBook 瀏海直接切換 Spotify 歌單，並把正在播的歌加入歌單。
@@ -45,6 +63,18 @@ Tunotch 改自開源專案 [Notchly](https://github.com/Notchly/Notchly)，保�
 
 - **不需要 Client ID：** 把歌單或專輯從 Spotify 拖到瀏海上就能釘選，點一下就播放。
 - **填入自己的 Client ID：** 可以把正在播的歌加入歌單，也看得出它是否已經在歌單裡。
+
+#### 操作方式
+
+| 想要 | 這樣做 |
+| --- | --- |
+| 打開瀏海 | 滑鼠移到瀏海上 |
+| 釘選歌單或專輯 | 從 Spotify 拖到瀏海上放開 |
+| 播放釘選的項目 | 點它的封面 |
+| 調整順序 | 左右拖曳封面 |
+| 移除釘選 | 在封面上按右鍵，點要移除的 **×**，再按 **Done** |
+| 從資料庫釘選 | 點 **All**，在項目上按右鍵，選 **Pin** 或 **Unpin** |
+| 把正在播的歌加入歌單 | 點歌名旁的按鈕（需要 Client ID） |
 
 #### 丟給你的 AI
 
@@ -134,6 +164,10 @@ Why your own? Spotify limits a personal app to its owner plus five users added b
 - Smart Shuffle can only be switched on in Spotify itself.
 - The sign-in token is a file on your Mac that only your user account can read (`~/Library/Application Support/Tunotch/spotify-refresh-token`). It is not encrypted, so other programs you run could read it. It never includes your Spotify password, and you can revoke it at [spotify.com/account/apps](https://www.spotify.com/account/apps/). The Spotify features talk only to Spotify, and the app adds no analytics.
 - From 1.0.2, Tunotch checks GitHub for a new version once a day and can install it for you. To check yourself, choose **Check for Updates...** in the menu bar. Versions 1.0.1 and older have to be updated once by downloading the app again.
+
+## What's new
+
+See the [changelog](CHANGELOG.md).
 
 ## Credits
 

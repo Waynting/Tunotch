@@ -1,0 +1,386 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Tunotch demo</title>
+<!--
+  An animated mock-up of Tunotch's Spotify features, used to make the demo
+  video (scripts/render-demo.mjs). Everything on screen is a pure function of
+  the time t, so frames can be rendered one by one. Opened directly, it loops.
+  Playlist names, songs and covers are made up.
+-->
+<style>
+  :root { --accent: #4ade80; }
+  * { box-sizing: border-box; margin: 0; padding: 0; }
+  html, body { width: 100%; height: 100%; background: #000; overflow: hidden; }
+  body { display: grid; place-items: center; font-family: -apple-system, BlinkMacSystemFont, "SF Pro Text", "Helvetica Neue", "PingFang TC", sans-serif; -webkit-font-smoothing: antialiased; }
+  #frame { width: 640px; height: 360px; position: relative; overflow: hidden; transform-origin: center; }
+  .abs { position: absolute; }
+  #wall { inset: 0; background:
+      radial-gradient(120% 90% at 15% 110%, #f472b6 0%, transparent 55%),
+      radial-gradient(90% 80% at 95% 100%, #38bdf8 0%, transparent 55%),
+      radial-gradient(100% 90% at 60% -10%, #6366f1 0%, transparent 60%),
+      linear-gradient(160deg, #312e81, #1e1b4b 60%, #0f172a); }
+  #menubar { left: 0; right: 0; top: 0; height: 24px; background: rgba(15, 15, 35, .35); backdrop-filter: blur(20px);
+    color: rgba(255,255,255,.92); font-size: 11.5px; font-weight: 500; display: flex; align-items: center; padding: 0 12px; gap: 16px; }
+  #menubar .right { margin-left: auto; display: flex; gap: 12px; opacity: .9; }
+  #menubar b { font-weight: 700; }
+
+  #island { top: 0; left: 50%; background: #000; overflow: hidden; transform: translateX(-50%); z-index: 10; }
+  .layer { position: absolute; left: 50%; top: 0; transform: translateX(-50%); }
+  #compact { width: 260px; height: 32px; }
+  #open { width: 340px; height: 250px; color: #fff; }
+  #drop { width: 300px; height: 98px; }
+
+  .cover { border-radius: 8px; overflow: hidden; }
+  .t-title { font-size: 16px; font-weight: 700; white-space: nowrap; }
+  .t-artist { font-size: 13px; font-weight: 500; color: rgba(255,255,255,.7); white-space: nowrap; }
+  .t-small { font-size: 11px; font-weight: 500; color: rgba(255,255,255,.55); }
+  .ctl { width: 34px; height: 34px; display: grid; place-items: center; color: #fff; }
+  .ctl svg { width: 14px; height: 14px; }
+  .tile { width: 52px; height: 56px; }
+  .tile .cover { position: absolute; left: 9px; top: 2px; width: 34px; height: 34px; }
+  .tile .ring { position: absolute; left: 9px; top: 2px; width: 34px; height: 34px; border-radius: 8px; box-shadow: inset 0 0 0 1.5px var(--accent); }
+  .tile .name { position: absolute; left: 0; right: 0; top: 40px; text-align: center; font-size: 9px; color: rgba(255,255,255,.62); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+  .badge { position: absolute; left: 34px; top: -6px; width: 18px; height: 18px; border-radius: 50%; background: #fff; border: 1.5px solid #000; display: grid; place-items: center; }
+  .badge svg { width: 8px; height: 8px; }
+
+  #window { left: 28px; top: 62px; width: 214px; height: 236px; border-radius: 12px; background: rgba(18,18,18,.96);
+    box-shadow: 0 20px 50px rgba(0,0,0,.45), 0 0 0 .5px rgba(255,255,255,.15); overflow: hidden; color: #fff; }
+  #window .bar { height: 28px; display: flex; align-items: center; gap: 6px; padding: 0 10px; }
+  #window .bar i { width: 10px; height: 10px; border-radius: 50%; display: block; }
+  #window h3 { font-size: 13px; font-weight: 700; padding: 2px 14px 8px; }
+  .card { position: absolute; width: 84px; }
+  .card .cover { width: 84px; height: 70px; border-radius: 6px; }
+  .card p { font-size: 10px; font-weight: 600; margin-top: 4px; white-space: nowrap; }
+  .card span { font-size: 9px; color: rgba(255,255,255,.55); }
+
+  #ghost { width: 46px; height: 46px; border-radius: 8px; z-index: 20; box-shadow: 0 8px 20px rgba(0,0,0,.5); }
+  #cursor { width: 16px; height: 22px; z-index: 30; filter: drop-shadow(0 1px 1.5px rgba(0,0,0,.45)); }
+  .ripple { border-radius: 50%; border: 2px solid #fff; z-index: 29; }
+  #rclabel { z-index: 31; font-size: 9px; font-weight: 700; color: #000; background: #fff; border-radius: 6px; padding: 2px 6px; }
+
+  #caption { left: 0; right: 0; bottom: 20px; text-align: center; color: #fff; z-index: 25; text-shadow: 0 2px 12px rgba(0,0,0,.45); }
+  #caption .en { font-size: 19px; font-weight: 700; letter-spacing: -.2px; }
+  #caption .zh { font-size: 12.5px; font-weight: 600; opacity: .85; margin-top: 3px; }
+
+  #end { inset: 0; z-index: 40; background: radial-gradient(90% 90% at 50% 30%, #1f1b4d, #07070f); color: #fff;
+    display: flex; flex-direction: column; align-items: center; justify-content: center; text-align: center; }
+  #end img { width: 76px; height: 76px; margin-bottom: 12px; }
+  #end h1 { font-size: 32px; letter-spacing: -.6px; }
+  #end .tag { font-size: 14px; color: rgba(255,255,255,.8); margin-top: 4px; }
+  #end .meta { font-size: 11px; color: rgba(255,255,255,.55); margin-top: 14px; }
+  #end .url { margin-top: 8px; font: 600 13px ui-monospace, "SF Mono", Menlo, monospace; padding: 6px 12px; border-radius: 999px; background: rgba(255,255,255,.1); }
+</style>
+</head>
+<body>
+<div id="frame">
+  <div id="wall" class="abs"></div>
+  <div id="menubar" class="abs"><b>Spotify</b><span>File</span><span>Edit</span><span>View</span><span class="right"><span>Wed 9:41 PM</span></span></div>
+
+  <div id="window" class="abs">
+    <div class="bar"><i style="background:#ff5f57"></i><i style="background:#febc2e"></i><i style="background:#28c840"></i></div>
+    <h3>Your Library</h3>
+    <div class="card" style="left:14px;top:58px"><div class="cover" data-c="golden"></div><p>Golden Hour</p><span>Playlist</span></div>
+    <div class="card" style="left:114px;top:58px"><div class="cover" data-c="neon"></div><p>Neon Rain</p><span>Playlist</span></div>
+    <div class="card" style="left:14px;top:150px"><div class="cover" data-c="lofi"></div><p>Lo-fi Focus</p><span>Playlist</span></div>
+    <div class="card" id="jazzcard" style="left:114px;top:150px"><div class="cover" data-c="jazz"></div><p>Late Night Jazz</p><span>Playlist</span></div>
+  </div>
+
+  <div id="island" class="abs">
+    <div id="compact" class="layer">
+      <div class="abs cover" id="miniart" style="left:10px;top:6px;width:20px;height:20px;border-radius:5px"></div>
+      <svg class="abs" id="eq" style="right:10px;top:9px" width="20" height="14" viewBox="0 0 20 14"></svg>
+    </div>
+
+    <div id="open" class="layer">
+      <div class="abs cover" id="art" style="left:16px;top:24px;width:42px;height:42px;border-radius:10px"></div>
+      <div class="abs" style="left:68px;top:26px;width:170px">
+        <div id="titlebox" style="position:relative;height:42px">
+          <div class="abs" id="songA"><div class="t-title">Slow Burn</div><div class="t-artist">Mara Vale</div></div>
+          <div class="abs" id="songB"><div class="t-title">Afterglow</div><div class="t-artist">Kite Season</div></div>
+        </div>
+      </div>
+      <div class="abs t-small" style="right:56px;top:39px">Spotify</div>
+      <div class="abs" id="addbtn" style="left:292px;top:29px;width:32px;height:32px;display:grid;place-items:center"></div>
+
+      <div class="abs" style="left:16px;top:82px;width:308px;height:4px;border-radius:2px;background:rgba(255,255,255,.16)">
+        <div id="prog" style="height:4px;border-radius:2px;background:var(--accent);width:30%"></div>
+      </div>
+      <div class="abs t-small" id="tpos" style="left:16px;top:92px">1:02</div>
+      <div class="abs t-small" id="tdur" style="right:16px;top:92px">3:24</div>
+
+      <div class="abs ctl" style="left:51px;top:111px;color:var(--accent)"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round"><path d="M3 7h3.5c2 0 3 1 4.5 3.5l2 3c1.5 2.5 2.5 3.5 4.5 3.5H21M3 17h3.5c1.4 0 2.3-.5 3.2-1.6M14.3 8.6C15.2 7.5 16.1 7 17.5 7H21M18 4l3 3-3 3M18 14l3 3-3 3"/></svg></div>
+      <div class="abs ctl" style="left:101px;top:111px"><svg viewBox="0 0 24 24" fill="currentColor"><path d="M12 5v14L3 12zM21 5v14l-9-7z"/></svg></div>
+      <div class="abs ctl" id="playbtn" style="left:151px;top:109px;width:38px;height:38px"><svg style="width:19px;height:19px" viewBox="0 0 24 24" fill="currentColor"><path d="M6 4h4v16H6zM14 4h4v16h-4z"/></svg></div>
+      <div class="abs ctl" style="left:205px;top:111px"><svg viewBox="0 0 24 24" fill="currentColor"><path d="M3 5v14l9-7zM12 5v14l9-7z"/></svg></div>
+      <div class="abs ctl" style="left:255px;top:111px;opacity:.8"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><path d="M4 9h4l5-4v14l-5-4H4z" fill="currentColor"/><path d="M16.5 8.5a5 5 0 0 1 0 7M19.5 5.5a9 9 0 0 1 0 13"/></svg></div>
+
+      <div class="abs" id="allbtn" style="left:16px;top:163px;width:44px;height:56px">
+        <div class="abs" id="allbg" style="left:5px;top:2px;width:34px;height:34px;border-radius:8px;display:grid;place-items:center"></div>
+        <div class="abs" id="alllabel" style="left:0;right:0;top:40px;text-align:center;font-size:9px;font-weight:500"></div>
+      </div>
+      <div id="tiles"></div>
+    </div>
+
+    <div id="drop" class="layer">
+      <div class="abs" id="dash" style="left:12px;right:12px;top:36px;bottom:12px;border-radius:14px;border:1.5px dashed rgba(255,255,255,.45)"></div>
+      <div class="abs" style="left:12px;right:12px;top:36px;bottom:12px;display:flex;align-items:center;justify-content:center;gap:8px;color:#fff;font-size:13px;font-weight:600">
+        <span id="dropicon" style="display:grid;place-items:center;width:16px;height:16px"></span><span id="droptext"></span>
+      </div>
+    </div>
+  </div>
+
+  <div id="ghost" class="abs cover" data-c="jazz"></div>
+  <div class="abs ripple" id="ripple"></div>
+  <div class="abs" id="rclabel">Right-click</div>
+  <svg id="cursor" class="abs" viewBox="0 0 16 22"><path d="M1 1v17.5l4.6-4.4 3 6.9 2.8-1.2-2.9-6.8H15z" fill="#000" stroke="#fff" stroke-width="1.3" stroke-linejoin="round"/></svg>
+
+  <div id="caption" class="abs"><div class="en"></div><div class="zh"></div></div>
+
+  <div id="end" class="abs">
+    <img src="assets/icon.png" alt="">
+    <h1>Tunotch</h1>
+    <div class="tag">Your Spotify playlists in the MacBook notch</div>
+    <div class="meta">Free and open source · macOS 14.6+ · Based on Notchly</div>
+    <div class="url">github.com/Waynting/Tunotch</div>
+  </div>
+</div>
+
+<script>
+const DURATION = 23;
+const $ = (id) => document.getElementById(id);
+
+// ---------- helpers ----------
+const clamp = (v, a = 0, b = 1) => Math.min(b, Math.max(a, v));
+const ease = (p) => p < .5 ? 4 * p * p * p : 1 - Math.pow(-2 * p + 2, 3) / 2;
+const seg = (t, a, b) => ease(clamp((t - a) / (b - a)));
+const lerp = (a, b, p) => a + (b - a) * p;
+/** Value along keyframes [[t, v], ...] with eased moves between them. */
+function track(keys, t) {
+  if (t <= keys[0][0]) return keys[0][1];
+  for (let i = 1; i < keys.length; i++) {
+    if (t <= keys[i][0]) return lerp(keys[i - 1][1], keys[i][1], seg(t, keys[i - 1][0], keys[i][0]));
+  }
+  return keys[keys.length - 1][1];
+}
+
+const COVERS = {
+  golden: "linear-gradient(135deg,#fb923c,#ec4899)",
+  neon: "linear-gradient(135deg,#8b5cf6,#06b6d4)",
+  lofi: "linear-gradient(135deg,#34d399,#0ea5e9)",
+  jazz: "linear-gradient(135deg,#1e3a8a 30%,#f59e0b)",
+};
+document.querySelectorAll("[data-c]").forEach((el) => {
+  el.style.background = COVERS[el.dataset.c];
+  el.style.backgroundImage = `radial-gradient(60% 60% at 30% 25%,rgba(255,255,255,.35),transparent 60%),${COVERS[el.dataset.c]}`;
+});
+
+// ---------- island shapes ----------
+const SHAPES = {
+  compact: { w: 260, h: 32, r: 8 },
+  open: { w: 340, h: 250, r: 32 },
+  drop: { w: 300, h: 98, r: 26 },
+};
+const MORPHS = [[2.8, "open"], [5.6, "compact"], [8.3, "drop"], [10.4, "compact"], [11.0, "open"], [19.3, "compact"]];
+function island(t) {
+  let from = "compact", to = "compact", p = 1;
+  for (const [t0, target] of MORPHS) {
+    if (t < t0) break;
+    from = to; to = target; p = clamp((t - t0) / .45);
+  }
+  const e = ease(p), a = SHAPES[from], b = SHAPES[to];
+  const o = { compact: 0, open: 0, drop: 0 };
+  o[from] += 1 - clamp(p / .4);
+  o[to] += clamp((p - .5) / .5);
+  if (from === to) o[to] = 1;
+  return { w: lerp(a.w, b.w, e), h: lerp(a.h, b.h, e), r: lerp(a.r, b.r, e), o };
+}
+
+// ---------- pins ----------
+const TILE_X0 = 65, STRIDE = 57;
+const PINS = [
+  { id: "golden", name: "Golden Hour", slots: [[0, 0]], from: 0, until: 15.6 },
+  { id: "neon", name: "Neon Rain", slots: [[0, 1], [12.95, 1], [13.15, 2], [15.8, 2], [16.1, 1]], from: 0 },
+  { id: "lofi", name: "Lo-fi Focus", slots: [[0, 2], [12.55, 2], [12.75, 3], [15.8, 3], [16.1, 2]], from: 0 },
+  { id: "jazz", name: "Late Night Jazz", slots: [[0, 3], [12.4, 3], [13.3, 1], [15.8, 1], [16.1, 0]], from: 10.4 },
+];
+const tilesEl = $("tiles");
+for (const pin of PINS) {
+  const el = document.createElement("div");
+  el.className = "abs tile";
+  el.innerHTML = `<div class="cover" data-c="${pin.id}"></div><div class="ring"></div><div class="name">${pin.name}</div>
+    <div class="badge"><svg viewBox="0 0 10 10" stroke="#000" stroke-width="2" stroke-linecap="round"><path d="M2 2l6 6M8 2l-6 6"/></svg></div>`;
+  el.querySelector(".cover").style.background = `radial-gradient(60% 60% at 30% 25%,rgba(255,255,255,.35),transparent 60%),${COVERS[pin.id]}`;
+  tilesEl.appendChild(el);
+  pin.el = el;
+}
+// Stage position of a tile's cover centre while the island is open (island left = 150).
+const tileCenter = (slot) => [150 + TILE_X0 + slot * STRIDE + 26, 182];
+
+// ---------- cursor ----------
+const C = (t, x, y) => [t, x, y];
+const CURSOR = [
+  C(0, 470, 262), C(2.0, 470, 262), C(2.7, 320, 14),
+  C(3.4, 320, 30), C(4.0, ...tileCenter(1)), C(4.6, ...tileCenter(1)), C(5.4, 470, 300),
+  C(6.4, 470, 300), C(7.2, 156, 247), C(7.5, 156, 247), C(8.8, 320, 42), C(9.6, 320, 42),
+  C(10.0, 360, 80), C(10.8, 320, 14), C(11.8, ...tileCenter(3)), C(12.35, ...tileCenter(3)),
+  /* 12.4–13.3: follows the dragged cover */ C(13.4, ...tileCenter(1)), C(14.2, ...tileCenter(2)), C(14.8, ...tileCenter(2)),
+  C(15.4, 258, 167), C(15.7, 258, 167), C(16.3, 188, 182), C(16.7, 188, 182),
+  C(17.4, 458, 45), C(18.5, 458, 45), C(19.1, 520, 262),
+];
+function cursorAt(t) {
+  if (t >= 12.35 && t <= 13.4) return tileCenter(track(PINS[3].slots, t));
+  // Dragging from the Spotify window: an ease-out path towards the notch.
+  let i = CURSOR.findIndex((k) => k[0] >= t);
+  if (i <= 0) return i === 0 ? [CURSOR[0][1], CURSOR[0][2]] : [CURSOR.at(-1)[1], CURSOR.at(-1)[2]];
+  const a = CURSOR[i - 1], b = CURSOR[i], p = seg(t, a[0], b[0]);
+  return [lerp(a[1], b[1], p), lerp(a[2], b[2], p)];
+}
+const CLICKS = [[4.25], [7.4], [9.0], [12.35], [13.35], [14.55, true], [15.6], [16.5], [17.55]];
+
+// ---------- captions ----------
+const CAPTIONS = [
+  [0.2, 2.6, "Your Spotify playlists, right in the notch", "把 Spotify 歌單放進 MacBook 瀏海"],
+  [3.3, 5.5, "Click a cover to play it", "點封面直接播放"],
+  [6.3, 10.4, "Drag a playlist from Spotify onto the notch to pin it", "從 Spotify 把歌單拖到瀏海就能釘選"],
+  [11.5, 14.2, "Drag a cover sideways to reorder", "左右拖曳封面調整順序"],
+  [14.4, 16.9, "Right-click to remove pins", "右鍵就能移除釘選"],
+  [17.1, 19.3, "Add the playing song to your playlist in one click", "一鍵把正在播的歌加入歌單"],
+];
+
+// ---------- icons ----------
+const ICON = {
+  list: `<svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round"><path d="M9 6h12M9 12h12M9 18h12"/><circle cx="4" cy="6" r="1.3" fill="currentColor"/><circle cx="4" cy="12" r="1.3" fill="currentColor"/><circle cx="4" cy="18" r="1.3" fill="currentColor"/></svg>`,
+  check: `<svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="3" stroke-linecap="round" stroke-linejoin="round"><path d="M5 12.5l4.5 4.5L19 7.5"/></svg>`,
+  plusFilled: `<svg width="19" height="19" viewBox="0 0 24 24"><circle cx="12" cy="12" r="11" fill="#fff"/><path d="M12 7v10M7 12h10" stroke="#000" stroke-width="2.4" stroke-linecap="round"/></svg>`,
+  checkFilled: `<svg width="19" height="19" viewBox="0 0 24 24"><circle cx="12" cy="12" r="11" fill="var(--accent)"/><path d="M7 12.5l3.3 3.3L17 9" fill="none" stroke="#000" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round"/></svg>`,
+  pin: `<svg width="15" height="15" viewBox="0 0 24 24" fill="#fff"><path d="M14.5 2.5l7 7-2.2.6-4.1 4.1.5 5.3-2 2-4.3-4.3-5.6 5.6-1.1-1.1 5.6-5.6L4 11.8l2-2 5.3.5 4.1-4.1z"/></svg>`,
+  okFilled: `<svg width="16" height="16" viewBox="0 0 24 24"><circle cx="12" cy="12" r="11" fill="#22c55e"/><path d="M7 12.5l3.3 3.3L17 9" fill="none" stroke="#000" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round"/></svg>`,
+};
+const spinner = (t) => `<svg width="16" height="16" viewBox="0 0 24 24" style="transform:rotate(${(t * 540) % 360}deg)"><circle cx="12" cy="12" r="9" fill="none" stroke="rgba(255,255,255,.25)" stroke-width="3"/><path d="M12 3a9 9 0 0 1 9 9" fill="none" stroke="#fff" stroke-width="3" stroke-linecap="round"/></svg>`;
+function setHTML(el, html) { if (el._html !== html) { el.innerHTML = html; el._html = html; } }
+const fmt = (s) => `${Math.floor(s / 60)}:${String(Math.floor(s % 60)).padStart(2, "0")}`;
+
+// ---------- render ----------
+function render(t) {
+  // Island
+  const s = island(t);
+  Object.assign($("island").style, { width: s.w + "px", height: s.h + "px", borderRadius: `0 0 ${s.r}px ${s.r}px` });
+  $("compact").style.opacity = s.o.compact;
+  $("open").style.opacity = s.o.open;
+  $("drop").style.opacity = s.o.drop;
+
+  // Now playing
+  const switched = seg(t, 4.2, 4.45);
+  $("songA").style.opacity = 1 - switched;
+  $("songB").style.opacity = switched;
+  const art = t < 4.3 ? "golden" : "neon";
+  for (const id of ["art", "miniart"]) $(id).style.background = `radial-gradient(60% 60% at 30% 25%,rgba(255,255,255,.35),transparent 60%),${COVERS[art]}`;
+  const dur = t < 4.3 ? 204 : 187;
+  const pos = t < 4.3 ? 62 + t : (t - 4.3) * 1.0;
+  $("prog").style.width = (pos / dur * 100) + "%";
+  $("tpos").textContent = fmt(pos);
+  $("tdur").textContent = fmt(dur);
+  let eq = "";
+  for (let i = 0; i < 4; i++) {
+    const h = 3 + 9 * Math.abs(Math.sin(t * (5 + i * 1.7) + i * 1.3));
+    eq += `<rect x="${i * 5}" y="${14 - h}" width="3" height="${h}" rx="1.5" fill="var(--accent)"/>`;
+  }
+  $("eq").innerHTML = eq;
+
+  // Add button: filled plus, then a spinner, then a checkmark.
+  setHTML($("addbtn"), t < 17.55 ? ICON.plusFilled : t < 18.05 ? spinner(t) : ICON.checkFilled);
+
+  // Strip editing
+  const editing = clamp((t - 14.55) / .2) * (1 - clamp((t - 16.5) / .2));
+  const editMode = t >= 14.55 && t < 16.5;
+  $("allbg").style.background = editMode ? "rgba(255,255,255,.9)" : "rgba(255,255,255,.1)";
+  $("allbg").style.color = editMode ? "#000" : "rgba(255,255,255,.85)";
+  setHTML($("allbg"), editMode ? ICON.check : ICON.list);
+  $("alllabel").textContent = editMode ? "Done" : "All";
+  $("alllabel").style.color = editMode ? "rgba(255,255,255,.95)" : "rgba(255,255,255,.62)";
+
+  for (const pin of PINS) {
+    const visible = t >= pin.from;
+    const gone = pin.until ? clamp((t - pin.until) / .25) : 0;
+    const slot = track(pin.slots, t);
+    const dragging = pin.id === "jazz" && t >= 12.4 && t < 13.35;
+    const pressed = (pin.id === "neon" && t > 4.18 && t < 4.4) ? .94 : 1;
+    pin.el.style.display = visible && gone < 1 ? "block" : "none";
+    pin.el.style.left = (TILE_X0 + slot * STRIDE) + "px";
+    pin.el.style.top = "163px";
+    pin.el.style.zIndex = dragging ? 2 : 1;
+    pin.el.style.opacity = 1 - gone;
+    pin.el.style.transform = `scale(${(dragging ? 1.08 : 1) * pressed * (1 - gone * .6)})`;
+    const active = pin.id === (t < 4.25 ? "golden" : "neon");
+    pin.el.querySelector(".ring").style.opacity = active ? 1 : 0;
+    pin.el.querySelector(".name").style.color = active ? "rgba(255,255,255,.95)" : "rgba(255,255,255,.62)";
+    pin.el.querySelector(".name").style.fontWeight = active ? 600 : 500;
+    const badge = pin.el.querySelector(".badge");
+    badge.style.opacity = editing;
+    badge.style.transform = `scale(${.4 + .6 * editing})`;
+  }
+
+  // Drop target
+  let dropIcon = ICON.pin, dropText = "Drop a playlist or album to pin it", dashed = 1;
+  if (t >= 9.0 && t < 9.45) { dropIcon = spinner(t); dropText = "Pinning…"; dashed = 0; }
+  else if (t >= 9.45) { dropIcon = ICON.okFilled; dropText = "Pinned Late Night Jazz"; dashed = 0; }
+  setHTML($("dropicon"), dropIcon);
+  $("droptext").textContent = dropText;
+  $("dash").style.opacity = dashed;
+
+  // Spotify window and the dragged cover
+  $("window").style.opacity = seg(t, 6.0, 6.4) * (1 - seg(t, 10.0, 10.4));
+  $("window").style.transform = `translateY(${(1 - seg(t, 6.0, 6.4)) * 10}px)`;
+  const [cx, cy] = cursorAt(t);
+  const ghost = t >= 7.45 && t < 9.05;
+  Object.assign($("ghost").style, { display: ghost ? "block" : "none", left: (cx - 18) + "px", top: (cy - 14) + "px",
+    opacity: .9 * (1 - clamp((t - 8.9) / .15)), transform: `scale(${1 - .3 * seg(t, 8.6, 9.0)})` });
+
+  // Cursor and clicks
+  Object.assign($("cursor").style, { left: (cx - 1) + "px", top: (cy - 1) + "px", opacity: t > 19.6 ? 0 : 1 });
+  let ripple = null;
+  for (const [ct, right] of CLICKS) if (t >= ct && t < ct + .4) ripple = { p: (t - ct) / .4, right };
+  const r = ripple ? 4 + 14 * ease(ripple.p) : 0;
+  Object.assign($("ripple").style, { display: ripple ? "block" : "none", left: (cx - r) + "px", top: (cy - r) + "px",
+    width: 2 * r + "px", height: 2 * r + "px", opacity: ripple ? .8 * (1 - ripple.p) : 0 });
+  const rc = t >= 14.5 && t < 15.3;
+  Object.assign($("rclabel").style, { display: rc ? "block" : "none", left: (cx + 12) + "px", top: (cy + 24) + "px",
+    opacity: clamp((t - 14.5) / .1) * (1 - clamp((t - 15.1) / .2)) });
+
+  // Captions
+  const cap = CAPTIONS.find(([a, b]) => t >= a && t < b);
+  const capEl = $("caption");
+  if (cap) {
+    capEl.querySelector(".en").textContent = cap[2];
+    capEl.querySelector(".zh").textContent = cap[3];
+    const o = clamp((t - cap[0]) / .25) * (1 - clamp((t - (cap[1] - .25)) / .25));
+    capEl.style.opacity = o;
+    capEl.style.transform = `translateY(${(1 - o) * 6}px)`;
+  } else capEl.style.opacity = 0;
+
+  // End card
+  const end = seg(t, 19.8, 20.4);
+  $("end").style.opacity = end;
+  $("end").style.transform = `scale(${1.04 - .04 * end})`;
+}
+
+window.DURATION = DURATION;
+window.render = render;
+
+// Fit the 640x360 frame to the window, unless a renderer drives it.
+const params = new URLSearchParams(location.search);
+if (!params.has("render")) {
+  const fit = () => { const k = Math.min(innerWidth / 640, innerHeight / 360); $("frame").style.transform = `scale(${k})`; };
+  addEventListener("resize", fit); fit();
+  const start = performance.now();
+  const loop = (now) => { render(((now - start) / 1000) % DURATION); requestAnimationFrame(loop); };
+  requestAnimationFrame(loop);
+} else {
+  render(0);
+}
+</script>
+</body>
+</html>
