@@ -67,4 +67,7 @@ cp build/Tunotch.dmg build/updates/
   --download-url-prefix "https://github.com/Waynting/Tunotch/releases/download/v$version/" \
   build/updates
 grep -q "sparkle:edSignature" build/updates/appcast.xml
+# The app is inside the disk image now. Left here it would be listed in
+# Launchpad and Spotlight as one more Tunotch.
+rm -rf build/release/Build/Products/Release/Tunotch.app
 print -- "Packed Tunotch $version into build/updates"
