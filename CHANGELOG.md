@@ -6,6 +6,13 @@ When you change something users will notice, add a line under **Unreleased**. On
 
 ## Unreleased
 
+### Changed
+- Updated the part that reads Now Playing ([mediaremote-adapter](https://github.com/Waynting/mediaremote-adapter)). While something plays, Tunotch is no longer woken four times a second for nothing, and play, pause and skip for players other than Spotify and Music no longer start a helper process on every click.
+
+### Fixed
+- If the helper process that reads Now Playing stops, Tunotch starts it again. Before, the island showed nothing new until you restarted the app.
+- Fixes from the newer adapter: a small thumbnail no longer replaces the full-size cover, and a crash and a hang in reading the helper's output are gone.
+
 ## 1.2.0 (2026-12-26)
 
 ### Added
