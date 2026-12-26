@@ -156,6 +156,7 @@ extension ContentView {
                     isVolumeControlExpanded: showMusicVolumeControl,
                     size: layout.musicOpenedSize,
                     playPauseBounce: playPauseBounce,
+                    likeState: musicManager.currentSource == .spotify ? spotifyManager.trackLikeState : .hidden,
                     playlistAddState: showsSpotifyPlaylistSection ? spotifyTrackAddState : .hidden,
                     showsPlaylistSection: showsSpotifyPlaylistSection,
                     playlistPanel: spotifyPlaylistPanel,
@@ -203,6 +204,10 @@ extension ContentView {
                     },
                     onOpenSourceApp: {
                         musicManager.openCurrentPlayerApp()
+                    },
+                    onToggleLike: {
+                        performHapticFeedback()
+                        spotifyManager.toggleCurrentTrackLike()
                     },
                     onAddToPlaylist: {
                         performHapticFeedback()

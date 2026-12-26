@@ -28,6 +28,7 @@ struct ExpandedMusicView: View {
     let isVolumeControlExpanded: Bool
     let size: CGSize
     let playPauseBounce: Bool
+    let likeState: SpotifyTrackLikeState
     let playlistAddState: SpotifyTrackAddState
     let showsPlaylistSection: Bool
     let playlistPanel: SpotifyPlaylistPanelMode?
@@ -46,6 +47,7 @@ struct ExpandedMusicView: View {
     let onTogglePlay: () -> Void
     let onNext: () -> Void
     let onOpenSourceApp: () -> Void
+    let onToggleLike: () -> Void
     let onAddToPlaylist: () -> Void
     let onSelectPlaylist: (SpotifyQuickItem) -> Void
     let onBrowsePlaylists: () -> Void
@@ -135,6 +137,16 @@ struct ExpandedMusicView: View {
                     cornerRadius: 13
                 ))
 
+                // Fork: like button. Upstream has no control next to the title.
+                if likeState != .hidden {
+                    SpotifyLikeButton(
+                        state: likeState,
+                        accentColor: waveformColor,
+                        action: onToggleLike
+                    )
+                    .transition(.opacity.combined(with: .scale(scale: 0.8)))
+                }
+
                 if playlistAddState != .hidden {
                     SpotifyAddToPlaylistButton(
                         state: playlistAddState,
@@ -146,6 +158,7 @@ struct ExpandedMusicView: View {
                 }
             }
             .animation(.easeInOut(duration: 0.2), value: playlistAddState)
+            .animation(.easeInOut(duration: 0.2), value: likeState == .hidden)
 
             VStack(spacing: 6) {
                 if isLivestream {

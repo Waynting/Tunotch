@@ -8,7 +8,7 @@
 import Foundation
 
 struct WhatsNewRelease {
-    static let version = "1.1.1"
+    static let version = "1.2.0"
 
     struct Feature: Identifiable {
         let id: String
@@ -23,6 +23,12 @@ struct WhatsNewRelease {
         WhatsNewRelease(
             version: version,
             features: [
+                Feature(
+                    id: "like",
+                    title: "Like the song you hear",
+                    description: "A heart next to the title adds the playing song to your Liked Songs. " +
+                        "If Spotify is already connected, click Allow Access in Settings once to show it."
+                ),
                 Feature(
                     id: "battery",
                     title: "Easier on the battery",

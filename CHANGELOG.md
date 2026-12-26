@@ -6,6 +6,11 @@ When you change something users will notice, add a line under **Unreleased**. On
 
 ## Unreleased
 
+## 1.2.0 (2026-12-26)
+
+### Added
+- A heart next to the title adds the playing song to your Liked Songs, or removes it. It needs your Spotify account connected; if you connected before this version, click **Allow Access** under **Settings → Now Playing → Spotify** once.
+
 ## 1.1.1 (2026-12-18)
 
 ### Added

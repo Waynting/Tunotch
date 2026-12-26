@@ -58,6 +58,34 @@ struct SpotifyAddToPlaylistButton: View {
     }
 }
 
+/// "Like" control, next to the track title: a filled heart when the playing
+/// track is in Liked Songs. Clicking it adds or removes the track.
+struct SpotifyLikeButton: View {
+    let state: SpotifyTrackLikeState
+    let accentColor: Color
+    let action: () -> Void
+
+    private var isLiked: Bool { state == .liked }
+
+    var body: some View {
+        Button(action: action) {
+            Image(systemName: isLiked ? "heart.fill" : "heart")
+                .font(.system(size: 16, weight: .semibold))
+                .foregroundStyle(isLiked ? AnyShapeStyle(accentColor) : AnyShapeStyle(.white.opacity(0.7)))
+                .contentTransition(.symbolEffect(.replace))
+                .frame(width: 32, height: 32)
+        }
+        .buttonStyle(IslandControlButtonStyle())
+        .animation(.easeInOut(duration: 0.18), value: state)
+        .help(label)
+        .accessibilityLabel(label)
+    }
+
+    private var label: String {
+        isLiked ? "In your Liked Songs. Click to remove it." : "Add to Liked Songs"
+    }
+}
+
 /// The quick strip: an "All" button followed by the pinned playlists and
 /// albums. Tapping one starts it; right-clicking one starts editing the pins.
 struct SpotifyPlaylistRow: View {

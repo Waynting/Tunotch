@@ -29,6 +29,23 @@ nonisolated enum SpotifyTrackAddState: Equatable {
     }
 }
 
+/// What the "like" control in the expanded island should show.
+nonisolated enum SpotifyTrackLikeState: Equatable {
+    /// Nothing to offer: not connected, not permitted, or the track is unknown.
+    case hidden
+    case notLiked
+    /// The playing track is in the user's Liked Songs.
+    case liked
+
+    var toggled: SpotifyTrackLikeState {
+        switch self {
+        case .hidden: return .hidden
+        case .notLiked: return .liked
+        case .liked: return .notLiked
+        }
+    }
+}
+
 /// What the playlist list in the expanded island is being used for.
 nonisolated enum SpotifyPlaylistPanelMode: Equatable {
     /// Pick a playlist to start playing.
@@ -221,6 +238,17 @@ nonisolated struct SpotifyPlaybackItem: Decodable {
     /// Present when Spotify relinked the track to another market's version.
     let linkedFrom: SpotifyURIReference?
     let album: SpotifyAlbum?
+
+    /// The URIs under which this track may sit in the user's Liked Songs: its
+    /// own, then the one it was relinked from. Empty for anything that cannot
+    /// be saved as a track (local files, episodes).
+    var libraryTrackURIs: [String] {
+        guard isLocal != true, let uri, uri.hasPrefix("spotify:track:") else { return [] }
+        guard let original = linkedFrom?.uri, original.hasPrefix("spotify:track:"), original != uri else {
+            return [uri]
+        }
+        return [uri, original]
+    }
 }
 
 nonisolated struct SpotifyPlaybackState: Decodable {

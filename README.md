@@ -41,7 +41,7 @@ Switch Spotify playlists and add the playing song to one, right from the notch.
 Tunotch is a modified version of the open source app [Notchly](https://github.com/Notchly/Notchly), and keeps its battery, Focus, lock screen and AI agent features.
 
 - **No Client ID needed:** drag a playlist or album from Spotify onto the notch to pin it, then click to play it.
-- **With your own Client ID:** add the playing song to a playlist and see whether it is already there.
+- **With your own Client ID:** add the playing song to a playlist or your Liked Songs, and see whether it is already there.
 
 ### Controls
 
@@ -54,6 +54,7 @@ Tunotch is a modified version of the open source app [Notchly](https://github.co
 | Remove pins | Right-click a cover, click **×** on the ones to remove, then **Done** |
 | Pin from your library | Click **All**, right-click an item, then **Pin** or **Unpin** |
 | Add the playing song to a playlist | Click the button next to the title (needs your Client ID) |
+| Like the playing song | Click the heart next to the title (needs your Client ID) |
 
 ### 中文簡介
 
@@ -62,7 +63,7 @@ Tunotch is a modified version of the open source app [Notchly](https://github.co
 Tunotch 改自開源專案 [Notchly](https://github.com/Notchly/Notchly)，保留了它的電池、專注模式、鎖定畫面和 AI 提醒功能。
 
 - **不需要 Client ID：** 把歌單或專輯從 Spotify 拖到瀏海上就能釘選，點一下就播放。
-- **填入自己的 Client ID：** 可以把正在播的歌加入歌單，也看得出它是否已經在歌單裡。
+- **填入自己的 Client ID：** 可以把正在播的歌加入歌單或「已按讚的歌曲」，也看得出它是否已經在裡面。
 
 #### 操作方式
 
@@ -75,6 +76,7 @@ Tunotch 改自開源專案 [Notchly](https://github.com/Notchly/Notchly)，保�
 | 移除釘選 | 在封面上按右鍵，點要移除的 **×**，再按 **Done** |
 | 從資料庫釘選 | 點 **All**，在項目上按右鍵，選 **Pin** 或 **Unpin** |
 | 把正在播的歌加入歌單 | 點歌名旁的按鈕（需要 Client ID） |
+| 對正在播的歌按讚 | 點歌名旁的愛心（需要 Client ID） |
 
 #### 丟給你的 AI
 
@@ -132,6 +134,7 @@ To paste a share link instead, or to show only playlists or only albums, open **
 With your own Client ID, the island can also:
 
 - add the playing track to a playlist and show whether it is already there
+- add the playing track to your Liked Songs, or remove it, with the heart next to the title
 - list your whole library, including private playlists and the albums you saved
 - show a sparkle on the shuffle button while Smart Shuffle is on
 

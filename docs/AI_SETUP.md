@@ -20,7 +20,7 @@ Talk to me in the language I use. Do every step you can yourself, and tell me ex
    - If the Notchly app is running, ask me before quitting it, because the two overlap in the notch.
    - Open Tunotch. The app is not notarized by Apple. If macOS blocks it, ask me to choose Open Anyway in System Settings > Privacy & Security.
 
-3. Ask whether I want to connect my Spotify account. It is optional and needs Spotify Premium. It adds a button that puts the playing song in a playlist and shows whether it is already there, plus my whole library. If I say no, skip to step 6.
+3. Ask whether I want to connect my Spotify account. It is optional and needs Spotify Premium. It adds a button that puts the playing song in a playlist and shows whether it is already there, a heart that adds it to my Liked Songs, plus my whole library. If I say no, skip to step 6.
 
 4. Get a Spotify Client ID. Open https://developer.spotify.com/dashboard and let me sign in. If you can control my browser, fill in the form for me; otherwise guide me through it one field at a time.
    - Choose Create app.

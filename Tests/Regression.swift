@@ -9,6 +9,7 @@ struct Regression {
         testLockScreenTransitions()
         try testSpotifyLinks()
         testSpotifyIslandContent()
+        testSpotifyTrackLikes()
         try testSpotifyTokenStore()
         testSettingsMigration()
         testPowerTiming()

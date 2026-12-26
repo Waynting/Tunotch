@@ -101,6 +101,24 @@ struct SpotifySettingsView: View {
         .padding(.horizontal, 14)
         .padding(.vertical, 10)
 
+        if !spotifyManager.canLikeTracks {
+            SettingsDivider()
+
+            HStack(spacing: 12) {
+                rowLabel(
+                    title: "Allow access to your Liked Songs",
+                    subtitle: "This connection was made before the like button was added. Sign in once more to show it."
+                )
+                Spacer(minLength: 16)
+                Button("Allow Access") {
+                    spotifyManager.connect()
+                }
+                .disabled(spotifyManager.isConnecting)
+            }
+            .padding(.horizontal, 14)
+            .padding(.vertical, 10)
+        }
+
         SettingsDivider()
 
         Button {

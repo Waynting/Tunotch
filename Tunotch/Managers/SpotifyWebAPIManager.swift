@@ -36,9 +36,11 @@ final class SpotifyWebAPIManager: ObservableObject {
         "playlist-read-collaborative",
         "playlist-modify-private",
         "playlist-modify-public",
-        "user-library-read"
+        "user-library-read",
+        "user-library-modify"
     ]
     private static let libraryScope = "user-library-read"
+    private static let libraryModifyScope = "user-library-modify"
 
     private enum DefaultsKey {
         static let clientID = "spotifyClientID"
@@ -110,6 +112,7 @@ final class SpotifyWebAPIManager: ObservableObject {
     /// The album of the playing track, so it can be pinned from Settings.
     @Published private(set) var nowPlayingAlbum: SpotifyQuickItem?
     @Published private(set) var trackAddState: SpotifyTrackAddState = .hidden
+    @Published private(set) var trackLikeState: SpotifyTrackLikeState = .hidden
     /// Whether Spotify reports Smart Shuffle as on. Read-only: the Web API can
     /// report this mode but has no way to switch it on.
     @Published private(set) var isSmartShuffleOn = false
@@ -133,6 +136,12 @@ final class SpotifyWebAPIManager: ObservableObject {
     private var playTask: Task<Void, Never>?
     private var shuffleModeTask: Task<Void, Never>?
     private var feedbackTask: Task<Void, Never>?
+    private var likeCheckTask: Task<Void, Never>?
+    private var likeUpdateTask: Task<Void, Never>?
+    /// The playing track's URIs in the user's library; see `libraryTrackURIs`.
+    private var likeURIs: [String] = []
+    /// Spotify refused the saved-tracks check, so stop asking until the next sign-in.
+    private var isLikeCheckForbidden = false
     private var addTarget: AddTarget?
     private var currentTrackURI: String?
     private var activePlaylistID: String?
@@ -168,6 +177,12 @@ final class SpotifyWebAPIManager: ObservableObject {
     /// Whether the connection may read the user's saved albums.
     var canReadLibrary: Bool {
         grantedScopes.contains(Self.libraryScope)
+    }
+
+    /// Whether the connection may read and change the user's Liked Songs.
+    /// Connections made before the like button lack the scope until the user reconnects.
+    var canLikeTracks: Bool {
+        grantedScopes.contains(Self.libraryScope) && grantedScopes.contains(Self.libraryModifyScope)
     }
 
     var playlistItems: [SpotifyQuickItem] {
@@ -456,6 +471,7 @@ final class SpotifyWebAPIManager: ObservableObject {
                 redirectURI: Self.redirectURI
             )
             finishAuthorization(error: nil)
+            isLikeCheckForbidden = false
             isConnected = true
             await bootstrap()
         } catch {
@@ -484,6 +500,10 @@ final class SpotifyWebAPIManager: ObservableObject {
         playTask = nil
         shuffleModeTask?.cancel()
         shuffleModeTask = nil
+        resetLikeState()
+        likeUpdateTask?.cancel()
+        likeUpdateTask = nil
+        isLikeCheckForbidden = false
         isSmartShuffleOn = false
         isConnected = false
         accountName = nil
@@ -697,6 +717,7 @@ final class SpotifyWebAPIManager: ObservableObject {
         addTarget = nil
         currentTrackURI = nil
         trackAddState = .hidden
+        resetLikeState()
 
         guard isConnected, !identity.isEmpty else {
             if identity.isEmpty {
@@ -760,6 +781,7 @@ final class SpotifyWebAPIManager: ObservableObject {
             activeItemID = nil
         }
         nowPlayingAlbum = state.item?.album.flatMap { SpotifyQuickItem(album: $0) }
+        checkLikeState(for: state.item?.libraryTrackURIs ?? [])
 
         // Only catalog tracks can be added to a playlist through the Web API.
         guard trackURI.hasPrefix("spotify:track:"), state.item?.isLocal != true else {
@@ -991,6 +1013,86 @@ final class SpotifyWebAPIManager: ObservableObject {
         }
 
         return uris
+    }
+
+    // MARK: - Liked Songs
+
+    private func resetLikeState() {
+        likeCheckTask?.cancel()
+        likeCheckTask = nil
+        // A request to like or unlike is left to finish: the user asked for it,
+        // even if the track has changed since.
+        likeURIs = []
+        trackLikeState = .hidden
+    }
+
+    /// Asks once per track whether it is in the user's Liked Songs. Runs beside
+    /// the playlist check so neither button waits for the other.
+    private func checkLikeState(for uris: [String]) {
+        guard canLikeTracks, !isLikeCheckForbidden, !uris.isEmpty else { return }
+
+        likeCheckTask = Task { [weak self] in
+            guard let self else { return }
+            do {
+                let saved = try await self.client.get(
+                    [Bool].self,
+                    "/me/library/contains",
+                    query: [URLQueryItem(name: "uris", value: uris.joined(separator: ","))]
+                )
+                guard !Task.isCancelled else { return }
+                self.likeURIs = uris
+                self.trackLikeState = saved.contains(true) ? .liked : .notLiked
+            } catch SpotifyAPIError.http(let status, _) where status == 403 {
+                guard !Task.isCancelled else { return }
+                self.isLikeCheckForbidden = true
+                self.lastError = "Spotify did not allow reading your Liked Songs. Disconnect and connect again."
+            } catch {
+                guard !Task.isCancelled else { return }
+                self.record(error)
+            }
+        }
+    }
+
+    /// Adds the playing track to Liked Songs, or removes it. The heart flips at
+    /// once and flips back if Spotify refuses.
+    func toggleCurrentTrackLike() {
+        // One request at a time, so a quick double click cannot leave the
+        // heart and the library disagreeing.
+        guard isConnected, likeUpdateTask == nil, trackLikeState != .hidden,
+              let trackURI = likeURIs.first else { return }
+
+        let uris = likeURIs
+        let previous = trackLikeState
+        let target = previous.toggled
+        trackLikeState = target
+
+        likeUpdateTask = Task { [weak self] in
+            guard let self else { return }
+            let message: String
+            var succeeded = false
+            do {
+                // Save under the playing URI; remove every URI it may be saved under.
+                let changed = target == .liked ? [trackURI] : uris
+                try await self.client.send(
+                    target == .liked ? "PUT" : "DELETE",
+                    "/me/library",
+                    query: [URLQueryItem(name: "uris", value: changed.joined(separator: ","))]
+                )
+                message = target == .liked ? "Added to Liked Songs" : "Removed from Liked Songs"
+                succeeded = true
+            } catch {
+                self.record(error)
+                message = Self.message(for: error)
+            }
+
+            self.likeUpdateTask = nil
+            // Only touch the heart if the same track is still playing.
+            guard !Task.isCancelled, self.likeURIs == uris else { return }
+            if !succeeded {
+                self.trackLikeState = previous
+            }
+            self.showFeedback(message)
+        }
     }
 
     // MARK: - Shuffle mode

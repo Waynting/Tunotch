@@ -33,3 +33,30 @@ func testSpotifyIslandContent() {
     precondition(mixed.moving(playlists[0].id, to: "gone") == mixed)
     print("Spotify island content passed.")
 }
+
+func testSpotifyTrackLikes() {
+    func item(_ uri: String?, linkedFrom: String? = nil, isLocal: Bool? = nil) -> SpotifyPlaybackItem {
+        SpotifyPlaybackItem(
+            uri: uri,
+            name: nil,
+            isLocal: isLocal,
+            linkedFrom: linkedFrom.map { SpotifyURIReference(uri: $0) },
+            album: nil
+        )
+    }
+
+    precondition(item("spotify:track:a").libraryTrackURIs == ["spotify:track:a"])
+    // A relinked track may be saved under either URI; the playing one comes first.
+    precondition(item("spotify:track:a", linkedFrom: "spotify:track:b").libraryTrackURIs
+        == ["spotify:track:a", "spotify:track:b"])
+    precondition(item("spotify:track:a", linkedFrom: "spotify:track:a").libraryTrackURIs == ["spotify:track:a"])
+    // Local files and episodes cannot be liked as tracks.
+    precondition(item("spotify:local:x", isLocal: true).libraryTrackURIs.isEmpty)
+    precondition(item("spotify:track:a", isLocal: true).libraryTrackURIs.isEmpty)
+    precondition(item("spotify:episode:a").libraryTrackURIs.isEmpty)
+    precondition(item(nil).libraryTrackURIs.isEmpty)
+
+    precondition(SpotifyTrackLikeState.notLiked.toggled == .liked)
+    precondition(SpotifyTrackLikeState.liked.toggled == .notLiked)
+    precondition(SpotifyTrackLikeState.hidden.toggled == .hidden)
+}
