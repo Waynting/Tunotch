@@ -10,6 +10,7 @@ struct Regression {
         try testSpotifyLinks()
         testSpotifyIslandContent()
         testSpotifyTrackLikes()
+        testSpotifyRateLimit()
         try testSpotifyTokenStore()
         testSettingsMigration()
         testPowerTiming()

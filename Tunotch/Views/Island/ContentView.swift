@@ -189,7 +189,10 @@ struct ContentView: View {
             guard newValue != .opened else {
                 // The shuffle mode can change in Spotify without a track change.
                 if musicManager.currentSource == .spotify {
-                    spotifyManager.refreshShuffleMode()
+                    // Fork note: this asked Spotify on every open, which is every hover.
+                    spotifyManager.refreshShuffleMode(
+                        unlessReadWithin: SpotifyWebAPIManager.shuffleModeLifetimeOnOpen
+                    )
                 }
                 return
             }

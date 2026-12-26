@@ -30,6 +30,12 @@ struct WhatsNewRelease {
                         "If Spotify is already connected, click Allow Access in Settings once to show it."
                 ),
                 Feature(
+                    id: "fewer-requests",
+                    title: "Easier on Spotify's limits",
+                    description: "Hovering over the notch no longer sends Spotify a request each time, " +
+                        "and when Spotify limits requests Tunotch waits as long as it asks."
+                ),
+                Feature(
                     id: "battery",
                     title: "Easier on the battery",
                     description: "Tunotch checks on players, volume, battery and the network far less often, and rests while the display is off."

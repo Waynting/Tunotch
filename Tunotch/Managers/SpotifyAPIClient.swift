@@ -29,7 +29,15 @@ final class SpotifyAPIClient {
     private var cachedRefreshToken: String?
     private var didLoadRefreshToken = false
     private var refreshTask: Task<String, Error>?
-    private var rateLimitedUntil = Date.distantPast
+    private static let rateLimitedUntilKey = "spotifyRateLimitedUntil"
+
+    /// Until when Spotify asked to be left alone. Kept across launches, so
+    /// restarting the app does not send requests into a limit that still holds.
+    private(set) var rateLimitedUntil: Date {
+        didSet {
+            UserDefaults.standard.set(rateLimitedUntil.timeIntervalSince1970, forKey: Self.rateLimitedUntilKey)
+        }
+    }
 
     init() {
         let configuration = URLSessionConfiguration.ephemeral
@@ -39,6 +47,11 @@ final class SpotifyAPIClient {
         let decoder = JSONDecoder()
         decoder.keyDecodingStrategy = .convertFromSnakeCase
         self.decoder = decoder
+
+        let stored = UserDefaults.standard.double(forKey: Self.rateLimitedUntilKey)
+        // A date further away than the longest wait is a changed clock, not a limit.
+        let latest = Date().addingTimeInterval(SpotifyRateLimit.longestDelay)
+        rateLimitedUntil = stored > 0 ? min(Date(timeIntervalSince1970: stored), latest) : .distantPast
     }
 
     // MARK: - Tokens
@@ -201,9 +214,10 @@ final class SpotifyAPIClient {
         }
 
         if response.statusCode == 429 {
-            let header = response.value(forHTTPHeaderField: "Retry-After") ?? ""
-            let retryAfter = Double(header) ?? 5
-            rateLimitedUntil = Date().addingTimeInterval(min(max(retryAfter, 1), 600))
+            // Fork note: this waited at most 10 minutes. A used-up quota asks
+            // for much longer, and asking again early only keeps it used up.
+            let header = response.value(forHTTPHeaderField: "Retry-After")
+            rateLimitedUntil = Date().addingTimeInterval(SpotifyRateLimit.delay(retryAfter: header))
             throw SpotifyAPIError.rateLimited
         }
 

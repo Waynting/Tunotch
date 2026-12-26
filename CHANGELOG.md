@@ -11,6 +11,15 @@ When you change something users will notice, add a line under **Unreleased**. On
 ### Added
 - A heart next to the title adds the playing song to your Liked Songs, or removes it. It needs your Spotify account connected; if you connected before this version, click **Allow Access** under **Settings → Now Playing → Spotify** once.
 
+### Changed
+- Asks Spotify far less often. Opening the island no longer sends a request on every hover; the shuffle mode is re-read at most every 2 minutes. Skipping through a playlist asks for its details once in 2 minutes instead of once per track.
+- When Spotify limits requests, Tunotch waits as long as Spotify asks, also after a restart, instead of asking again every 10 minutes. Settings shows the time it will ask again, and the message goes away by itself.
+- While nothing is playing, dragging things around the screen no longer makes Tunotch read the drag pasteboard.
+
+### Fixed
+- The shuffle button can no longer start Spotify or Music after you quit it.
+- A paused player that has quit is cleared from the island instead of being checked on every minute.
+
 ## 1.1.1 (2026-12-18)
 
 ### Added

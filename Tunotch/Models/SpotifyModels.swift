@@ -288,6 +288,21 @@ nonisolated struct SpotifyTokenResponse: Decodable {
     let scope: String?
 }
 
+/// How long to stay away from the Web API after an HTTP 429.
+nonisolated enum SpotifyRateLimit {
+    /// Used when Spotify sends no usable `Retry-After`.
+    static let fallbackDelay: TimeInterval = 30
+    /// A used-up quota can ask for hours; a day is the most that is believed.
+    static let longestDelay: TimeInterval = 24 * 60 * 60
+
+    /// The wait Spotify asked for in `Retry-After` (seconds), kept within bounds.
+    static func delay(retryAfter header: String?) -> TimeInterval {
+        let trimmed = (header ?? "").trimmingCharacters(in: .whitespaces)
+        guard let seconds = Double(trimmed), seconds.isFinite else { return fallbackDelay }
+        return min(max(seconds, 1), longestDelay)
+    }
+}
+
 nonisolated enum SpotifyAPIError: Error, Equatable {
     case notConnected
     case missingClientID
@@ -310,7 +325,7 @@ nonisolated enum SpotifyAPIError: Error, Equatable {
         case .authorization(let message):
             return message
         case .rateLimited:
-            return "Spotify rate limit reached. Try again shortly."
+            return "Spotify is limiting requests. Try again later."
         case .http(let status, let message):
             return message.isEmpty ? "Spotify request failed (\(status))." : message
         }

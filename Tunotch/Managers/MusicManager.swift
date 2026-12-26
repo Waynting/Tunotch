@@ -1156,7 +1156,9 @@ final class MusicManager: ObservableObject {
         nowPlayingTransitionRecoveryTask?.cancel()
 
         guard hasNowPlayingContent else {
-            recoverActiveSourceOrClear(ignoring: "")
+            // Fork: upstream forced a scan here. With nothing on screen there is
+            // nothing to recover, so "no player" reports share the usual throttle.
+            scheduleActiveSourceRefresh(ignoring: "", clearsCurrentIfNoActiveSource: true)
             return
         }
 
@@ -1276,6 +1278,11 @@ final class MusicManager: ObservableObject {
                 scanIndex += 1
                 guard !Task.isCancelled, let self else { return }
 
+                // Fork: a player that has quit will not resume; stop looking for it.
+                if await self.clearIfPausedPlayerHasQuit(bundleIdentifier) {
+                    return
+                }
+
                 guard let trackInfo = await self.fetchFirstPlayingTrackInfo(ignoring: "") else {
                     continue
                 }
@@ -1296,6 +1303,20 @@ final class MusicManager: ObservableObject {
                 }
             }
         }
+    }
+
+    /// Only for the two players addressed by bundle ID; a browser's media can
+    /// be reported under a helper process that is not a running application.
+    @MainActor
+    private func clearIfPausedPlayerHasQuit(_ bundleIdentifier: String) -> Bool {
+        let source = mapSource(from: bundleIdentifier)
+        guard source == .spotify || source == .appleMusic,
+              bundleIdentifier == currentPlayerBundleIdentifier, !isPlaying,
+              NSRunningApplication.runningApplications(withBundleIdentifier: bundleIdentifier).isEmpty else {
+            return false
+        }
+        clearPlaybackState()
+        return true
     }
 
     @MainActor
@@ -1500,7 +1521,10 @@ final class MusicManager: ObservableObject {
         setter: String,
         value: NSNumber
     ) -> Bool {
-        guard let application = SBApplication(bundleIdentifier: bundleIdentifier) else {
+        // Fork: addressing an app by bundle ID launches it. Never start a
+        // player that has quit just to set a value on it.
+        guard !NSRunningApplication.runningApplications(withBundleIdentifier: bundleIdentifier).isEmpty,
+              let application = SBApplication(bundleIdentifier: bundleIdentifier) else {
             return false
         }
 

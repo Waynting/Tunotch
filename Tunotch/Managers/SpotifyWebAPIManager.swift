@@ -63,6 +63,11 @@ final class SpotifyWebAPIManager: ObservableObject {
         let trackURI: String
     }
 
+    private struct PlaylistDetailsCache {
+        let playlist: SpotifyPlaylist
+        let loadedAt: Date
+    }
+
     private struct PlaylistTrackCache {
         var snapshotID: String?
         var uris: Set<String>
@@ -146,12 +151,21 @@ final class SpotifyWebAPIManager: ObservableObject {
     private var currentTrackURI: String?
     private var activePlaylistID: String?
     private var playlistTrackCache: [String: PlaylistTrackCache] = [:]
+    private var playlistDetailsCache: [String: PlaylistDetailsCache] = [:]
+    /// When `/me/player` was last read, by a track change or for the shuffle mode.
+    private var playbackStateReadAt = Date.distantPast
+    private var rateLimitNoticeTask: Task<Void, Never>?
+    private var isShowingRateLimitNotice = false
     private var trackFetchTasks: [String: Task<Set<String>, Error>] = [:]
     private var playlistsLoadedAt = Date.distantPast
     private var pinsRefreshedAt = Date.distantPast
 
     private let playlistsRefreshInterval: TimeInterval = 6 * 60 * 60
     private let maximumCachedPlaylists = 6
+    /// Skipping through a playlist asks for its details once in this long, not per track.
+    private let playlistDetailsLifetime: TimeInterval = 120
+    /// Opening the island re-reads the shuffle mode only if nothing read it this recently.
+    static let shuffleModeLifetimeOnOpen: TimeInterval = 120
 
     private init() {
         let defaults = UserDefaults.standard
@@ -518,6 +532,8 @@ final class SpotifyWebAPIManager: ObservableObject {
         currentTrackURI = nil
         trackAddState = .hidden
         playlistTrackCache = [:]
+        playlistDetailsCache = [:]
+        playbackStateReadAt = .distantPast
     }
 
     private func loadProfile() async {
@@ -755,6 +771,7 @@ final class SpotifyWebAPIManager: ObservableObject {
 
             do {
                 let state = try await client.getIfPresent(SpotifyPlaybackState.self, "/me/player")
+                playbackStateReadAt = Date()
                 if let state, Self.titlesMatch(state.item?.name, expectedTitle) {
                     resolved = state
                     break
@@ -875,7 +892,7 @@ final class SpotifyWebAPIManager: ObservableObject {
             // Re-check against the live playlist first: the track may have been
             // added from the Spotify app since the last look, and the Web API
             // does not reject duplicates.
-            let playlist = try await playlistDetails(target.playlistID)
+            let playlist = try await playlistDetails(target.playlistID, fresh: true)
             let uris = try await trackURIs(for: playlist)
 
             if uris.contains(target.trackURI) {
@@ -893,6 +910,8 @@ final class SpotifyWebAPIManager: ObservableObject {
                 cache.uris.insert(target.trackURI)
                 cache.snapshotID = snapshot?.snapshotId
                 playlistTrackCache[target.playlistID] = cache
+                // The playlist has a new snapshot now.
+                playlistDetailsCache[target.playlistID] = nil
 
                 message = "Added to \(target.playlistName)"
             }
@@ -916,7 +935,24 @@ final class SpotifyWebAPIManager: ObservableObject {
         showFeedback(message)
     }
 
-    private func playlistDetails(_ playlistID: String) async throws -> SpotifyPlaylist {
+    /// A playlist's name, owner and snapshot. Unless `fresh` is asked for, an
+    /// answer from the last two minutes is reused, so each track of a playlist
+    /// does not cost a request.
+    private func playlistDetails(_ playlistID: String, fresh: Bool = false) async throws -> SpotifyPlaylist {
+        if !fresh, let cached = playlistDetailsCache[playlistID],
+           Date().timeIntervalSince(cached.loadedAt) < playlistDetailsLifetime {
+            return cached.playlist
+        }
+
+        let playlist = try await fetchPlaylistDetails(playlistID)
+        if playlistDetailsCache.count >= maximumCachedPlaylists, playlistDetailsCache[playlistID] == nil {
+            playlistDetailsCache.removeAll()
+        }
+        playlistDetailsCache[playlistID] = PlaylistDetailsCache(playlist: playlist, loadedAt: Date())
+        return playlist
+    }
+
+    private func fetchPlaylistDetails(_ playlistID: String) async throws -> SpotifyPlaylist {
         try await client.get(
             SpotifyPlaylist.self,
             "/playlists/\(playlistID)",
@@ -1099,8 +1135,14 @@ final class SpotifyWebAPIManager: ObservableObject {
 
     /// Re-reads whether Smart Shuffle is on, for example after the island was
     /// opened or the shuffle button was pressed.
-    func refreshShuffleMode(after delay: Duration = .zero) {
+    ///
+    /// Every hover over the notch opens the island, so that caller passes
+    /// `unlessReadWithin`: the request is skipped when the playback state was
+    /// read that recently, by a track change or by an earlier call.
+    func refreshShuffleMode(after delay: Duration = .zero, unlessReadWithin lifetime: TimeInterval = 0) {
         guard isConnected else { return }
+        guard Date().timeIntervalSince(playbackStateReadAt) >= lifetime else { return }
+        playbackStateReadAt = Date()
 
         shuffleModeTask?.cancel()
         shuffleModeTask = Task { [weak self] in
@@ -1141,7 +1183,32 @@ final class SpotifyWebAPIManager: ObservableObject {
         if let urlError = error as? URLError, urlError.code == .cancelled {
             return
         }
+        if let apiError = error as? SpotifyAPIError, apiError == .rateLimited {
+            showRateLimitNotice()
+            return
+        }
+        isShowingRateLimitNotice = false
         lastError = Self.message(for: error)
+    }
+
+    /// Says until when Spotify asked to be left alone, and takes the notice
+    /// down at that time even if nothing is playing by then.
+    private func showRateLimitNotice() {
+        let until = client.rateLimitedUntil
+        let time = until.formatted(date: .omitted, time: .shortened)
+        let notice = "Spotify is limiting requests. Tunotch will ask again after \(time)."
+        lastError = notice
+        isShowingRateLimitNotice = true
+
+        rateLimitNoticeTask?.cancel()
+        rateLimitNoticeTask = Task { [weak self] in
+            try? await Task.sleep(for: .seconds(max(until.timeIntervalSinceNow, 0) + 1))
+            guard !Task.isCancelled, let self, self.isShowingRateLimitNotice else { return }
+            self.isShowingRateLimitNotice = false
+            if self.lastError == notice {
+                self.lastError = nil
+            }
+        }
     }
 
     private static func message(for error: Error) -> String {

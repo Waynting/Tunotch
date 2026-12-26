@@ -80,12 +80,13 @@ final class IslandDropCatcher {
     }
 
     private func showIfDragging() {
-        guard panel?.isVisible != true else { return }
+        // The frame comes first: it costs nothing, and without an island to
+        // drop on there is no reason to read the drag pasteboard at all.
+        guard panel?.isVisible != true, let frame = frame() else { return }
         let pasteboard = NSPasteboard(name: .drag)
         // Starting a drag writes to this pasteboard; moving a window does not.
         guard pasteboard.changeCount != dragChangeCount,
-              pasteboard.availableType(from: [.URL, .string]) != nil,
-              let frame = frame() else { return }
+              pasteboard.availableType(from: [.URL, .string]) != nil else { return }
 
         hideTask?.cancel()
         let panel = panel ?? makePanel()

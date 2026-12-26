@@ -60,3 +60,16 @@ func testSpotifyTrackLikes() {
     precondition(SpotifyTrackLikeState.liked.toggled == .notLiked)
     precondition(SpotifyTrackLikeState.hidden.toggled == .hidden)
 }
+
+func testSpotifyRateLimit() {
+    precondition(SpotifyRateLimit.delay(retryAfter: "7") == 7)
+    precondition(SpotifyRateLimit.delay(retryAfter: " 3600 ") == 3600)
+    precondition(SpotifyRateLimit.delay(retryAfter: "0") == 1)
+    precondition(SpotifyRateLimit.delay(retryAfter: "-5") == 1)
+    // A used-up quota can ask for hours, which is honoured up to a day.
+    precondition(SpotifyRateLimit.delay(retryAfter: "40000") == 40000)
+    precondition(SpotifyRateLimit.delay(retryAfter: "999999") == SpotifyRateLimit.longestDelay)
+    for missing in [nil, "", "soon", "nan", "inf"] {
+        precondition(SpotifyRateLimit.delay(retryAfter: missing) == SpotifyRateLimit.fallbackDelay)
+    }
+}
