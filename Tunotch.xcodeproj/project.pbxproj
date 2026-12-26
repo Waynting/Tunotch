@@ -11,6 +11,7 @@
 		A10000022FA1000100A10002 /* io.github.waynting.Tunotch.IdentityHelper.plist in Embed LaunchDaemon */ = {isa = PBXBuildFile; fileRef = A10000042FA1000100A10004 /* io.github.waynting.Tunotch.IdentityHelper.plist */; };
 		CE09F2B32F7D845B0088ADC6 /* SkyLightWindow in Frameworks */ = {isa = PBXBuildFile; productRef = CE09F2B22F7D845B0088ADC6 /* SkyLightWindow */; };
 		CE30A0C22F71B03C006A3998 /* MediaRemoteAdapter in Frameworks */ = {isa = PBXBuildFile; productRef = CE30A0C12F71B03C006A3998 /* MediaRemoteAdapter */; };
+		CE30A0C32F71B03C006A3998 /* MediaRemoteAdapter in Embed Frameworks */ = {isa = PBXBuildFile; productRef = CE30A0C12F71B03C006A3998 /* MediaRemoteAdapter */; settings = {ATTRIBUTES = (CodeSignOnCopy, ); }; };
 		CE30A0FE2F740A96006A3998 /* Sparkle in Frameworks */ = {isa = PBXBuildFile; productRef = CE30A0FD2F740A96006A3998 /* Sparkle */; };
 /* End PBXBuildFile section */
 
@@ -53,6 +54,7 @@
 			dstPath = "";
 			dstSubfolderSpec = 10;
 			files = (
+				CE30A0C32F71B03C006A3998 /* MediaRemoteAdapter in Embed Frameworks */,
 			);
 			name = "Embed Frameworks";
 			runOnlyForDeploymentPostprocessing = 0;
@@ -67,19 +69,6 @@
 		CEDD2D692F6772D000574141 /* Tunotch.app */ = {isa = PBXFileReference; explicitFileType = wrapper.application; includeInIndex = 0; path = Tunotch.app; sourceTree = BUILT_PRODUCTS_DIR; };
 /* End PBXFileReference section */
 
-/* Begin PBXFileSystemSynchronizedGroupBuildPhaseMembershipExceptionSet section */
-		CE09F1D42F7D5E670088ADC6 /* Exceptions for "Tunotch" folder in "Embed Frameworks" phase from "Tunotch" target */ = {
-			isa = PBXFileSystemSynchronizedGroupBuildPhaseMembershipExceptionSet;
-			attributesByRelativePath = {
-				Resources/Adapters/MediaRemoteAdapter.framework = (CodeSignOnCopy, RemoveHeadersOnCopy, );
-			};
-			buildPhase = CE30A0BF2F71A89D006A3998 /* Embed Frameworks */;
-			membershipExceptions = (
-				Resources/Adapters/MediaRemoteAdapter.framework,
-			);
-		};
-/* End PBXFileSystemSynchronizedGroupBuildPhaseMembershipExceptionSet section */
-
 /* Begin PBXFileSystemSynchronizedRootGroup section */
 		A10000052FA1000100A10005 /* TunotchIdentityHelper */ = {
 			isa = PBXFileSystemSynchronizedRootGroup;
@@ -88,9 +77,6 @@
 		};
 		CEDD2D6B2F6772D000574141 /* Tunotch */ = {
 			isa = PBXFileSystemSynchronizedRootGroup;
-			exceptions = (
-				CE09F1D42F7D5E670088ADC6 /* Exceptions for "Tunotch" folder in "Embed Frameworks" phase from "Tunotch" target */,
-			);
 			path = Tunotch;
 			sourceTree = "<group>";
 		};
@@ -657,9 +643,9 @@
 		};
 		CE30A0C02F71B03C006A3998 /* XCRemoteSwiftPackageReference "mediaremote-adapter" */ = {
 			isa = XCRemoteSwiftPackageReference;
-			repositoryURL = "https://github.com/ejbills/mediaremote-adapter.git";
+			repositoryURL = "https://github.com/Waynting/mediaremote-adapter.git";
 			requirement = {
-				branch = master;
+				branch = tunotch;
 				kind = branch;
 			};
 		};

@@ -57,6 +57,9 @@ final class MusicManager: ObservableObject {
     private var pausedPlaybackValidationTask: Task<Void, Never>?
     private var artworkClearTask: Task<Void, Never>?
     private var startupTask: Task<Void, Never>?
+    // Fork: restarts the Now Playing listener when its helper process dies.
+    private var listenerRestartTask: Task<Void, Never>?
+    private var listenerRestartSchedule = ListenerRestartSchedule()
     private var manualVolumeRefreshTask: Task<Void, Never>?
     // Fork: upstream polled the output volume every 3 s with `volumePollTimer`.
     private lazy var outputVolumeObserver = OutputVolumeObserver(
@@ -124,6 +127,7 @@ final class MusicManager: ObservableObject {
         isResolvingNowPlaying = true
         ManualSystemControlMonitor.shared.start()
         installManualVolumeObserver()
+        listenerRestartSchedule = ListenerRestartSchedule()
 
         let mediaController = mediaController
         Task.detached(priority: .utility) {
@@ -170,6 +174,8 @@ final class MusicManager: ObservableObject {
         playbackFeedback = nil
         startupTask?.cancel()
         startupTask = nil
+        listenerRestartTask?.cancel()
+        listenerRestartTask = nil
         progressTask?.cancel()
         progressTask = nil
         activeSourceRefreshTask?.cancel()
@@ -192,6 +198,7 @@ final class MusicManager: ObservableObject {
 
     deinit {
         startupTask?.cancel()
+        listenerRestartTask?.cancel()
         progressTask?.cancel()
         activeSourceRefreshTask?.cancel()
         nowPlayingTransitionRecoveryTask?.cancel()
@@ -264,7 +271,26 @@ final class MusicManager: ObservableObject {
 
             Task { @MainActor in
                 self.recoverActiveSourceOrClear(ignoring: self.currentPlayerBundleIdentifier)
+                // Fork: upstream stopped here, so after the helper process died the
+                // island showed nothing new until the app was restarted.
+                self.restartListenerAfterUnexpectedExit()
             }
+        }
+    }
+
+    /// Fork: the adapter reports only a listener that exited by itself, never one
+    /// stopped by `stop()` or by its own periodic restart.
+    @MainActor
+    private func restartListenerAfterUnexpectedExit() {
+        guard isStarted, listenerRestartTask == nil,
+              let delay = listenerRestartSchedule.delayAfterExit(at: Date()) else { return }
+
+        listenerRestartTask = Task { [weak self] in
+            try? await Task.sleep(for: delay)
+            guard !Task.isCancelled, let self else { return }
+            self.listenerRestartTask = nil
+            guard self.isStarted else { return }
+            self.mediaController.startListening()
         }
     }
 
@@ -384,8 +410,9 @@ final class MusicManager: ObservableObject {
             currentSource = newSource
         }
 
-        // Fork: upstream read `payload.artwork` twice here; it decodes the image on
-        // every read. Test for the data, and decode once, only when it is used.
+        // Fork: upstream read `payload.artwork` twice here. The adapter used to decode
+        // the image on every read; it now decodes once, off the main thread, when the
+        // event arrives, so the closure only hands over the stored image.
         let hasArtworkData = payload.artworkDataBase64 != nil
         if trackChanged || hasArtworkData || !artworkAvailable {
             updateArtwork(hasArtwork: hasArtworkData, decode: { payload.artwork }, for: newTrackIdentity)
@@ -1173,14 +1200,10 @@ final class MusicManager: ObservableObject {
                 try? await Task.sleep(for: .milliseconds(delay))
                 guard !Task.isCancelled, let self else { return }
 
-                var recoveredTrackInfo: TrackInfo?
-                if !expectedBundleIdentifier.isEmpty {
-                    recoveredTrackInfo = await self.fetchTrackInfo(for: expectedBundleIdentifier)
-                }
-
-                if recoveredTrackInfo.map({ self.hasDisplayableMetadata($0.payload) }) != true {
-                    recoveredTrackInfo = await self.fetchCurrentTrackInfo()
-                }
+                // Fork: upstream first asked for the expected player, then for any
+                // player. The adapter can only report the current one, so the first
+                // request returned the same thing or nothing; one request covers both.
+                let recoveredTrackInfo = await self.fetchCurrentTrackInfo()
 
                 guard let recoveredTrackInfo,
                       self.hasDisplayableMetadata(recoveredTrackInfo.payload) else {
@@ -1336,15 +1359,13 @@ final class MusicManager: ObservableObject {
         schedulePausedPlaybackValidation(bundleIdentifier: bundleIdentifier, firstScan: 1)
     }
 
+    // Fork: upstream used `MediaController(bundleIdentifier:)`, which the adapter
+    // removed. That filter never looked at other players: it reported the current
+    // player when it matched and nothing otherwise, which is what this does.
     private func fetchTrackInfo(for bundleIdentifier: String) async -> TrackInfo? {
-        await withCheckedContinuation { continuation in
-            let callbackGate = OneShotCallbackGate()
-            let controller = MediaController(bundleIdentifier: bundleIdentifier)
-            controller.getTrackInfo { trackInfo in
-                guard callbackGate.claim() else { return }
-                continuation.resume(returning: trackInfo)
-            }
-        }
+        guard let trackInfo = await fetchCurrentTrackInfo(),
+              trackInfo.payload.bundleIdentifier == bundleIdentifier else { return nil }
+        return trackInfo
     }
 
     private func fetchCurrentTrackInfo() async -> TrackInfo? {

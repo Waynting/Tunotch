@@ -53,3 +53,25 @@ nonisolated enum PausedPlaybackScanSchedule {
         }
     }
 }
+
+/// How long to wait before starting the Now Playing listener again after its
+/// helper process exited by itself. A listener that keeps dying is retried more
+/// and more slowly and then left alone; one that ran for a while starts over.
+nonisolated struct ListenerRestartSchedule {
+    static let delays: [Duration] = [.seconds(1), .seconds(2), .seconds(5), .seconds(15), .seconds(60)]
+    static let settledAfter: TimeInterval = 180
+
+    private var failures = 0
+    private var lastExit: Date?
+
+    /// The delay before the next start, or nil when it is time to give up.
+    mutating func delayAfterExit(at now: Date) -> Duration? {
+        if let lastExit, now.timeIntervalSince(lastExit) >= Self.settledAfter {
+            failures = 0
+        }
+        lastExit = now
+        guard failures < Self.delays.count else { return nil }
+        defer { failures += 1 }
+        return Self.delays[failures]
+    }
+}

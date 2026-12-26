@@ -27,6 +27,13 @@ func testPowerTiming() {
     precondition(delays[8...].allSatisfy { $0 == .seconds(60) }, "the back-off is capped")
     precondition(zip(delays, delays.dropFirst()).allSatisfy { $0 <= $1 }, "never speeds up")
 
+    var restarts = ListenerRestartSchedule()
+    let exit = { (seconds: TimeInterval) in restarts.delayAfterExit(at: synced.addingTimeInterval(seconds)) }
+    precondition(exit(0) == .seconds(1), "a listener that died is started again quickly")
+    precondition([exit(2), exit(5), exit(11), exit(27)] == [.seconds(2), .seconds(5), .seconds(15), .seconds(60)])
+    precondition(exit(90) == nil, "one that keeps dying is left alone")
+    precondition(exit(90 + ListenerRestartSchedule.settledAfter) == .seconds(1), "a long run starts over")
+
     func event(_ kind: AgentEventKind, _ session: String, at seconds: TimeInterval) -> AgentEvent {
         AgentEvent(
             id: UUID(), source: "codex", kind: kind, title: "", message: nil, ttl: 4,

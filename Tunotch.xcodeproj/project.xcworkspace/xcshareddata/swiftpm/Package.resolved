@@ -1,13 +1,13 @@
 {
-  "originHash" : "dc148c10d17a24224d392b611803a8f43dff685715872721e77cdefb4834661b",
+  "originHash" : "6465df7fb8c631b7ab4390e3e710e6fa0896396184c2c0265db6036e4d3dea90",
   "pins" : [
     {
       "identity" : "mediaremote-adapter",
       "kind" : "remoteSourceControl",
-      "location" : "https://github.com/ejbills/mediaremote-adapter.git",
+      "location" : "https://github.com/Waynting/mediaremote-adapter.git",
       "state" : {
-        "branch" : "master",
-        "revision" : "a6d707dd19f1204b831531760b116b621afe7a6b"
+        "branch" : "tunotch",
+        "revision" : "79633b0a9c09a0bc8fb358b25dde6790b36fa789"
       }
     },
     {
