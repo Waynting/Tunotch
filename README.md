@@ -1,5 +1,5 @@
 <p align="center">
-  <img src="Notchly/Resources/Assets.xcassets/AppIcon.appiconset/logo_256x256.png" width="96" height="96" alt="Tunotch app icon">
+  <img src="Tunotch/Resources/Assets.xcassets/AppIcon.appiconset/logo_256x256.png" width="96" height="96" alt="Tunotch app icon">
 </p>
 
 <h1 align="center">Tunotch</h1>

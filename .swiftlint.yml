@@ -14,7 +14,7 @@ opt_in_rules:
   - vertical_parameter_alignment_on_call
 
 included:
-  - Notchly
+  - Tunotch
 
 excluded:
   - DerivedData

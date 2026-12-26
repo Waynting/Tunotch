@@ -11,8 +11,8 @@ cd "${0:A:h:h}"
 
 xcodebuild \
   -quiet \
-  -project Notchly.xcodeproj \
-  -scheme Notchly \
+  -project Tunotch.xcodeproj \
+  -scheme Tunotch \
   -configuration Release \
   -derivedDataPath build/release \
   DEPLOYMENT_POSTPROCESSING=YES \

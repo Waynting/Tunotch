@@ -7,13 +7,13 @@
 #
 # An ad-hoc signature changes on every build, so macOS asks again for the
 # Automation permission after each rebuild. To avoid that, open
-# Notchly.xcodeproj in Xcode and pick your own team under Signing & Capabilities.
+# Tunotch.xcodeproj in Xcode and pick your own team under Signing & Capabilities.
 set -eu
 cd "${0:A:h:h}"
 
 xcodebuild \
-  -project Notchly.xcodeproj \
-  -scheme Notchly \
+  -project Tunotch.xcodeproj \
+  -scheme Tunotch \
   -configuration Debug \
   -derivedDataPath build \
   build

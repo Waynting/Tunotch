@@ -1,12 +1,12 @@
 # Contributing
 
-Thanks for wanting to improve Tunotch. It is based on Notchly, and the Xcode project and source folders keep that name. The project is intentionally small, but it touches a few macOS-specific APIs, so clear boundaries help a lot.
+Thanks for wanting to improve Tunotch. It is based on Notchly. The project is intentionally small, but it touches a few macOS-specific APIs, so clear boundaries help a lot.
 
 ## Local Setup
 
-1. Open `Notchly.xcodeproj`.
+1. Open `Tunotch.xcodeproj`.
 2. Let Xcode resolve packages.
-3. Build the `Notchly` scheme.
+3. Build the `Tunotch` scheme.
 4. Run SwiftLint if you have it installed:
 
 ```sh
@@ -15,9 +15,9 @@ swiftlint
 
 ## Development Guidelines
 
-- Keep app lifecycle logic inside `Notchly/App` coordinators.
-- Keep observable runtime state inside `Notchly/Managers`.
-- Keep reusable value types in `Notchly/Models`.
+- Keep app lifecycle logic inside `Tunotch/App` coordinators.
+- Keep observable runtime state inside `Tunotch/Managers`.
+- Keep reusable value types in `Tunotch/Models`.
 - Prefer small SwiftUI views grouped by feature folder.
 - Avoid adding direct AppKit/window logic to leaf SwiftUI views unless the bridge is the point of the file.
 - Keep private-framework behavior isolated behind managers or adapters.

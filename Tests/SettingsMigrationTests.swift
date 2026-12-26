@@ -1,7 +1,7 @@
 import Foundation
 
 func testSettingsMigration() {
-    let migrated = NotchlySettingsMigration.settings(from: [
+    let migrated = UpstreamSettingsMigration.settings(from: [
         "spotifyClientID": "abc",
         "islandWidth": 300,
         "launchAtLogin": true,

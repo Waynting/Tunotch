@@ -51,7 +51,7 @@ build=$(read_info "$app" CFBundleVersion)
 [[ "$(read_info "$old" CFBundleVersion)" == "$previous" ]] || fail "Previous app must match feed build $previous."
 [[ "$build" == <-> && "$previous" == <-> && "$build" -gt "$previous" ]] || fail "Build $build must be newer than $previous."
 codesign --verify --deep --strict --verbose=2 "$old"
-bins=(~/Library/Developer/Xcode/DerivedData/Notchly-*/SourcePackages/artifacts/sparkle/Sparkle/bin(N))
+bins=(~/Library/Developer/Xcode/DerivedData/Tunotch-*/SourcePackages/artifacts/sparkle/Sparkle/bin(N))
 bin=${SPARKLE_BIN:-${bins[1]:-}}
 [[ -x "$bin/generate_keys" && -x "$bin/generate_appcast" ]] || fail "Set SPARKLE_BIN to the Sparkle bin directory."
 key=$("$bin/generate_keys" --account notchly -p)

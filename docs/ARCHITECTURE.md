@@ -1,6 +1,6 @@
 # Architecture
 
-Notchly is a SwiftUI-first macOS app with a small AppKit shell. The main architectural goal is to keep platform lifecycle concerns out of feature views.
+Tunotch is a SwiftUI-first macOS app with a small AppKit shell. The main architectural goal is to keep platform lifecycle concerns out of feature views.
 
 ## Runtime Flow
 
