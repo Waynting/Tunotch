@@ -6,6 +6,8 @@ When you change something users will notice, add a line under **Unreleased**. On
 
 ## Unreleased
 
+## 1.2.1 (2026-12-27)
+
 ### Changed
 - Updated the part that reads Now Playing ([mediaremote-adapter](https://github.com/Waynting/mediaremote-adapter)). While something plays, Tunotch is no longer woken four times a second for nothing, and play, pause and skip for players other than Spotify and Music no longer start a helper process on every click.
 
